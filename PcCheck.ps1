@@ -983,7 +983,8 @@ function Get-SuspiciousFiles {
 		"kontakt", "komplete", "reaktor", "battery", "maschine", "traktor", "guitar", "keyscape",
 		"blender", "maya", "max", "cinema4d", "houdini", "zbrush", "substance", "unreal", "unity",
 		"obs", "streamlabs", "xsplit", "voicemeeter", "audacity", "davinci", "resolve", "vegas", "camtasia",
-		"wemod", "easyanticheat", "battleye", "vanguard", "faceit", "ricochet", "uploader", "crs-uploader"
+		"wemod", "easyanticheat", "battleye", "vanguard", "faceit", "ricochet", "uploader", "crs-uploader", "cheatengine", "cheatengine64", "cheat engine",
+		"throwback"
 	)
 	$falsePositives = @{}
 	$adict = @(
