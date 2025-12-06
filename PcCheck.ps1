@@ -7,7 +7,7 @@ function Test-Administrator {
 	return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 if (-not (Test-Administrator)) {
-	$cmd = "irm `"https://bit.ly/luvvr-pc-check`" | iex"
+	$cmd = "irm `"https://bit.ly/luvvrs-pc-checker`" | iex"
 	$arguments = "-NoProfile -ExecutionPolicy Bypass -Command `"& { $cmd }`""
 	Start-Process powershell.exe -ArgumentList $arguments -Verb runAs
 	exit
