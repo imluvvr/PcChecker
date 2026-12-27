@@ -159,6 +159,33 @@ Describe 'Security facts' {
         $bag.Add('AntiVirusProduct', @{ displayName = 'Other AV' })
         $r = [PcCheck.CollectorResult]::new('x'); [PcCheck.SystemSecurity]::Defender($r, $bag, $true); @($r.Facts.Findings.RuleId) | Should -Not -Contain 'SYS_DEFENDER_OFF'
     }
+    It 'treats a Defender service that is not running as a state of the PC, and reads exclusions from the registry' {
+        $msg = 'Operation failed with the following error: 0x800106ba'
+        $bag = [PcCheck.WmiBag]::new(); $bag.Fail('MSFT_MpComputerStatus', $msg); $bag.Fail('MSFT_MpPreference', $msg)
+        $reg = @{ ExclusionPath = [string[]]('D:\Games\X'); ThreatIDDefaultAction_Ids = [string[]]('5'); ThreatIDDefaultAction_Actions = [string[]]('6') }
+        $r = [PcCheck.CollectorResult]::new('x'); [PcCheck.SystemSecurity]::Defender($r, $bag, $true, $reg)
+        ($r.Facts | Where-Object Name -eq 'Defender real-time protection').Value | Should -Be 'Off'
+        (@($r.Facts.Findings.RuleId) | Sort-Object) -join ',' | Should -Be 'SYS_DEFENDER_ALLOWED_THREAT,SYS_DEFENDER_EXCLUSION,SYS_DEFENDER_OFF'
+        $r.Errors.Count | Should -Be 0
+        $bag.Add('AntiVirusProduct', @{ displayName = 'Other AV' })
+        $r = [PcCheck.CollectorResult]::new('x'); [PcCheck.SystemSecurity]::Defender($r, $bag, $true, $reg)
+        @($r.Facts.Findings.RuleId) | Should -Not -Contain 'SYS_DEFENDER_OFF'
+        ($r.Facts | Where-Object Name -eq 'Defender real-time protection').Detail | Should -Match 'Other AV'
+        $r = [PcCheck.CollectorResult]::new('x'); [PcCheck.SystemSecurity]::Defender($r, $bag, $true, $null)
+        ($r.Facts | Where-Object Name -eq 'Defender exclusions').State | Should -Be 'unknown'
+        $r.Errors -join ' ' | Should -Match 'registry could not be read'
+    }
+    It 'does not claim there is no antivirus when the list of them could not be read' {
+        $bag = [PcCheck.WmiBag]::new(); $bag.Fail('AntiVirusProduct', 'Invalid namespace'); $bag.Fail('MSFT_MpPreference', 'error 0x800106BA')
+        $r = [PcCheck.CollectorResult]::new('x'); [PcCheck.SystemSecurity]::Defender($r, $bag, $false, $null)
+        @($r.Facts.Findings.RuleId) | Should -Not -Contain 'SYS_DEFENDER_OFF'
+    }
+    It 'lists other WMI failures as errors, but not a stopped Defender' {
+        $bag = [PcCheck.WmiBag]::new(); $bag.Fail('MSFT_MpPreference', 'error 0x800106ba'); $bag.Fail('MSFT_MpComputerStatus', 'Access denied'); $bag.Fail('Win32_Tpm', 'error 0x800106ba')
+        $errors = [PcCheck.SystemSecurity]::Run([PcCheck.ScanContext]::new(), $bag).Errors -join ' | '
+        $errors | Should -Not -Match 'WMI MSFT_MpPreference'
+        $errors | Should -Match 'WMI MSFT_MpComputerStatus'; $errors | Should -Match 'WMI Win32_Tpm'
+    }
     It 'broad exclusion <kind> <value>: <broad>' -ForEach @(
         @{ kind = 'Path'; value = 'C:\Users\bob\Downloads\'; broad = $true }, @{ kind = 'Path'; value = 'C:\Users\*'; broad = $true }, @{ kind = 'Path'; value = 'C:\Program Files\Steam'; broad = $false }
         @{ kind = 'Extension'; value = '.exe'; broad = $true }, @{ kind = 'Extension'; value = 'log'; broad = $false }, @{ kind = 'Process'; value = 'C:\'; broad = $false }

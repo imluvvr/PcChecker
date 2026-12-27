@@ -14,6 +14,7 @@ namespace PcCheck
     using System.Text;
     using System.Threading.Tasks;
     using Microsoft.Win32;
+    using System.Security;
 
     /// <summary>Small JSON reader for the rule files. Objects become Dictionary, arrays List, numbers double.</summary>
     public sealed class HwJson
@@ -210,7 +211,9 @@ namespace PcCheck
             CollectorResult r = new CollectorResult("System");
             Stopwatch sw = Stopwatch.StartNew();
             if (wmi == null) wmi = new WmiBag();
-            foreach (KeyValuePair<string, string> e in wmi.Errors) r.Fail("WMI " + e.Key + ": " + e.Value);
+            foreach (KeyValuePair<string, string> e in wmi.Errors)
+                if (!e.Key.StartsWith("MSFT_Mp", StringComparison.OrdinalIgnoreCase) || !DefenderStopped(e.Value))     // a state of the PC; Defender() reports it
+                    r.Fail("WMI " + e.Key + ": " + e.Value);
             bool vm = false;
             Step(r, "Computer model", delegate
             {
@@ -238,7 +241,7 @@ namespace PcCheck
             Step(r, "Device Guard", delegate { DeviceGuard(r, wmi); });
             Step(r, "Boot options", delegate { BootOptions(r); });
             ctx.Report("System", "Defender and tampering", 2, 4);
-            Step(r, "Defender", delegate { Defender(r, wmi, ctx.IsAdmin); });
+            Step(r, "Defender", delegate { Defender(r, wmi, ctx.IsAdmin, ctx.IsAdmin && wmi.First("MSFT_MpPreference") == null ? DefenderPreferenceFromRegistry() : null); });
             Step(r, "Tampering", delegate { Tampering(r); });
             Step(r, "Root certificates", delegate { RootCertificates(r, ctx); });
             ctx.Report("System", "kernel drivers", 3, 4);
@@ -619,7 +622,40 @@ namespace PcCheck
 
         // ---- Defender ------------------------------------------------------------------------------------------
 
-        public static void Defender(CollectorResult r, WmiBag wmi, bool admin)
+        /// <summary>0x800106BA: the Microsoft Defender service is not running, because another antivirus took over or it was switched off.</summary>
+        public static bool DefenderStopped(string error) { return error != null && error.IndexOf("800106ba", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        /// <summary>Defender's exclusions and allowed threats as the registry holds them, in the shape of MSFT_MpPreference; null when unreadable.</summary>
+        public static IDictionary DefenderPreferenceFromRegistry()
+        {
+            const string own = @"SOFTWARE\Microsoft\Windows Defender", policy = @"SOFTWARE\Policies\Microsoft\Windows Defender";
+            try
+            {
+                // Without this key "no exclusions" cannot be told from "not looked".
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(own + @"\Exclusions")) if (k == null) return null;
+                Hashtable p = new Hashtable();
+                foreach (string[] kind in new[] { new[] { "ExclusionPath", "Paths" }, new[] { "ExclusionProcess", "Processes" }, new[] { "ExclusionExtension", "Extensions" }, new[] { "ExclusionIpAddress", "IpAddresses" } })
+                {
+                    List<string> names = new List<string>();
+                    foreach (string root in new[] { own, policy })
+                        using (RegistryKey k = Registry.LocalMachine.OpenSubKey(root + @"\Exclusions\" + kind[1]))
+                            if (k != null) foreach (string n in k.GetValueNames()) if (n.Length > 0 && !names.Contains(n)) names.Add(n);
+                    p[kind[0]] = names.ToArray();
+                }
+                List<string> ids = new List<string>(), actions = new List<string>();
+                foreach (string root in new[] { own, policy })
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(root + @"\Threats\ThreatIDDefaultAction"))
+                        if (k != null) foreach (string n in k.GetValueNames()) if (n.Length > 0) { ids.Add(n); actions.Add(Convert.ToString(k.GetValue(n), CultureInfo.InvariantCulture)); }
+                p["ThreatIDDefaultAction_Ids"] = ids.ToArray();
+                p["ThreatIDDefaultAction_Actions"] = actions.ToArray();
+                return p;
+            }
+            catch (SecurityException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (System.IO.IOException) { return null; }
+        }
+
+        public static void Defender(CollectorResult r, WmiBag wmi, bool admin, IDictionary registry = null)
         {
             List<string> others = new List<string>();
             foreach (IDictionary a in wmi.All("AntiVirusProduct"))
@@ -628,29 +664,45 @@ namespace PcCheck
                 if (n != null && n.IndexOf("Defender", StringComparison.OrdinalIgnoreCase) < 0 && !others.Contains(n)) others.Add(n);
             }
             string with = others.Count == 0 ? "" : " Other antivirus registered: " + string.Join(", ", others.ToArray()) + ".";
+            bool stopped = DefenderStopped(wmi.Error("MSFT_MpComputerStatus")) || DefenderStopped(wmi.Error("MSFT_MpPreference"));
+            bool alone = others.Count == 0 && wmi.Error("AntiVirusProduct") == null;      // unknown is not "none": Windows Server has no such list
             IDictionary s = wmi.First("MSFT_MpComputerStatus");
             bool? rt = WmiBag.Bool(s, "RealTimeProtectionEnabled"), tp = WmiBag.Bool(s, "IsTamperProtected");
-            if (s == null) Fact(r, "Security", "Defender real-time protection", "Unknown", "unknown", "Defender did not answer: " + (wmi.Error("MSFT_MpComputerStatus") ?? "no data") + "." + with);
+            if (s == null && stopped)
+            {
+                SystemFact f = Fact(r, "Security", "Defender real-time protection", "Off", others.Count > 0 ? "info" : alone ? "bad" : "warn",
+                    "The Microsoft Defender service is not running (error 0x800106ba)." + (others.Count > 0 ? with + " Windows normally stops Defender then." :
+                    alone ? " No other antivirus is registered." : " Whether another antivirus is installed could not be checked."));
+                if (alone) f.Findings.Add(new Finding("SYS_DEFENDER_OFF", "The Defender service is not running and no other antivirus is registered"));
+            }
+            else if (s == null) Fact(r, "Security", "Defender real-time protection", "Unknown", "unknown", "Defender did not answer: " + (wmi.Error("MSFT_MpComputerStatus") ?? "no data") + "." + with);
             else
             {
                 SystemFact f = Fact(r, "Security", "Defender real-time protection", rt == null ? "Unknown" : rt.Value ? "On" : "Off", rt == null ? "unknown" : rt.Value ? "good" : others.Count > 0 ? "info" : "bad",
                     "Mode: " + (WmiBag.Str(s, "AMRunningMode") ?? "unknown") + ". Signatures updated " + Day(WmiBag.Date(s, "AntivirusSignatureLastUpdated")) + "." + with);
-                if (rt == false && others.Count == 0) f.Findings.Add(new Finding("SYS_DEFENDER_OFF", "Real-time protection is off and no other antivirus is registered"));
+                if (rt == false && alone) f.Findings.Add(new Finding("SYS_DEFENDER_OFF", "Real-time protection is off and no other antivirus is registered"));
                 Fact(r, "Security", "Defender tamper protection", tp == null ? "Unknown" : tp.Value ? "On" : "Off", tp == null ? "unknown" : tp.Value ? "good" : "info", "MSFT_MpComputerStatus");
             }
 
             IDictionary p = wmi.First("MSFT_MpPreference");
+            string from = "MSFT_MpPreference";
+            if (p == null && registry != null) { p = registry; from = "Read from the registry, because Defender did not answer."; }
             List<string[]> ex = new List<string[]>();
             foreach (string kind in new[] { "ExclusionPath", "ExclusionProcess", "ExclusionExtension", "ExclusionIpAddress" })
                 foreach (string v in WmiBag.List(p, kind)) ex.Add(new[] { kind.Substring(9), v });
             bool hidden = false;
             foreach (string[] e in ex) if (e[1].StartsWith("N/A:", StringComparison.OrdinalIgnoreCase)) hidden = true;
-            if (p == null || hidden || !admin) { Fact(r, "Tamper", "Defender exclusions", "Unknown", "unknown", p == null ? "Defender did not answer: " + (wmi.Error("MSFT_MpPreference") ?? "no data") : "Windows only shows them to an administrator."); return; }
+            if (p == null || hidden || !admin)
+            {
+                Fact(r, "Tamper", "Defender exclusions", "Unknown", "unknown", p == null ? "Defender did not answer: " + (wmi.Error("MSFT_MpPreference") ?? "no data") : "Windows only shows them to an administrator.");
+                if (p == null && stopped && admin) r.Fail("Defender exclusions: Defender is not running and the registry could not be read");
+                return;
+            }
 
-            SystemFact x = Fact(r, "Tamper", "Defender exclusions", ex.Count == 0 ? "None" : ex.Count + " set", ex.Count == 0 ? "good" : "warn", ex.Count == 0 ? "MSFT_MpPreference" : "Listed in the table of Defender exclusions.");
+            SystemFact x = Fact(r, "Tamper", "Defender exclusions", ex.Count == 0 ? "None" : ex.Count + " set", ex.Count == 0 ? "good" : "warn", ex.Count == 0 ? from : "Listed in the table of Defender exclusions." + (p == registry ? " " + from : ""));
             if (ex.Count > 0)
             {
-                DataTableResult t = new DataTableResult { Id = "defender-exclusions", Tab = "system", Title = "Defender exclusions", Note = "Files matching these are not scanned." };
+                DataTableResult t = new DataTableResult { Id = "defender-exclusions", Tab = "system", Title = "Defender exclusions", Note = stopped ? "Set in Defender, which is not running now." : "Files matching these are not scanned." };
                 t.Columns.AddRange(new[] { "Kind", "Value", "Scope" });
                 foreach (string[] e in ex)
                 {
@@ -663,7 +715,7 @@ namespace PcCheck
 
             List<string> ids = WmiBag.List(p, "ThreatIDDefaultAction_Ids"), acts = WmiBag.List(p, "ThreatIDDefaultAction_Actions"), allowed = new List<string>();
             for (int i = 0; i < ids.Count && i < acts.Count; i++) if (acts[i] == "6") allowed.Add(ids[i]);   // 6 = Allow
-            SystemFact al = Fact(r, "Tamper", "Threats allowed in Defender", allowed.Count == 0 ? "None" : allowed.Count.ToString(CultureInfo.InvariantCulture), allowed.Count == 0 ? "good" : "warn", allowed.Count == 0 ? "MSFT_MpPreference" : "Threat IDs " + string.Join(", ", allowed.ToArray()));
+            SystemFact al = Fact(r, "Tamper", "Threats allowed in Defender", allowed.Count == 0 ? "None" : allowed.Count.ToString(CultureInfo.InvariantCulture), allowed.Count == 0 ? "good" : "warn", allowed.Count == 0 ? from : "Threat IDs " + string.Join(", ", allowed.ToArray()));
             if (allowed.Count > 0) al.Findings.Add(new Finding("SYS_DEFENDER_ALLOWED_THREAT", al.Detail));
         }
 

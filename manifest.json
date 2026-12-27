@@ -21,7 +21,7 @@
     { "path": "src/native/30-Sqlite.cs", "sha256": "c05a16257a556e8941ce12e70059fb61efb03de2392745d50b61d571dad75543" },
     { "path": "src/native/31-Browsers.cs", "sha256": "58fe18fce5442f41b64ebd2490df0a654382641041ec24590a0ec3c93ab7eff8" },
     { "path": "src/native/32-UrlAnalysis.cs", "sha256": "8c9862ccf07bb1570425905f8ddd798b881a461c40f555034e045b18d8c30c64" },
-    { "path": "src/native/40-SystemSecurity.cs", "sha256": "81a8fb98de651ee4ea5a2fae54c4368739a4e10b5e8c3c0a416a5a2f9e91caf4" },
+    { "path": "src/native/40-SystemSecurity.cs", "sha256": "ca8d212570ff375aa444ab7fc2254772e05e779abe0d68da7c543098460ca02c" },
     { "path": "src/native/41-PciDevices.cs", "sha256": "b7fa0402dcd810185993c0fa82f5a826762dbd61eb79cf5d48da087778eed802" },
     { "path": "src/native/50-Engine.cs", "sha256": "4ccf7d481a04bc8fdbc68ae466b3649c92230af8198d4ab56972fa7bd07058e1" },
     { "path": "src/native/51-Report.cs", "sha256": "9999d6c2441fa7b0549de7281b27de69a8dfa427baf683180937be2d15ce2e16" },
