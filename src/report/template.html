@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>PcCheck report</title>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pccheck-theme'); } catch (e) { }
+  if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root {
+  --r: 28px; --p: 10px; --gap: 14px;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --rowh: 54px; --grouph: 46px;
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --base: #0c1a35; --ink: #f3f7fd; --ink2: #d3dce9; --ink3: #bac7d8;
+  --glass: rgba(9, 17, 33, .63); --glass2: rgba(255, 255, 255, .055); --glass3: rgba(255, 255, 255, .10); --bar: rgba(17, 27, 45, .72);
+  --line: rgba(205, 225, 255, .115); --solid: #131d2f;
+  --rim1: rgba(255, 255, 255, .62); --rim2: rgba(255, 255, 255, .07); --rim3: rgba(190, 225, 255, .34);
+  --shade: 0 30px 70px -30px rgba(0, 0, 0, .75), 0 8px 22px -12px rgba(0, 0, 0, .5);
+  --inner: inset 0 1px 1px rgba(255, 255, 255, .16), inset 0 -14px 34px -22px rgba(170, 215, 255, .30), inset 0 16px 34px -26px rgba(255, 255, 255, .34);
+  --accent: #8fd3ff; --accent-bg: rgba(110, 190, 255, .20);
+  --t4: #ff979e; --t3: #ffab70; --t2: #f3d268; --t1: #95c7ff; --t0: #86dcb5; --unknown: #c3b6e6;
+  --o1: #0f8792; --o2: #3557ea; --o3: #a83a96; --o4: #1f8d70; --o5: #cf7443; --fieldop: .9;
+  --m4: var(--t4); --m3: var(--t3); --m2: var(--t2); --m1: var(--t1); --m0: var(--t0);
+}
+[data-theme=light] {
+  color-scheme: light;
+  --base: #dbe7f3; --ink: #0c1828; --ink2: #2c3c52; --ink3: #435369;
+  --glass: rgba(255, 255, 255, .58); --glass2: rgba(255, 255, 255, .42); --glass3: rgba(255, 255, 255, .72); --bar: rgba(247, 251, 255, .74);
+  --line: rgba(20, 45, 80, .13); --solid: #f3f8fd;
+  --rim1: rgba(255, 255, 255, 1); --rim2: rgba(255, 255, 255, .35); --rim3: rgba(255, 255, 255, .9);
+  --shade: 0 30px 60px -32px rgba(30, 60, 110, .45), 0 6px 18px -10px rgba(30, 60, 110, .22);
+  --inner: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -16px 34px -22px rgba(255, 255, 255, .95), inset 0 18px 34px -24px rgba(255, 255, 255, 1);
+  --accent: #0b5c94; --accent-bg: rgba(20, 110, 185, .14);
+  --t4: #b01030; --t3: #9a3c00; --t2: #735300; --t1: #1255a3; --t0: #0b6243; --unknown: #574599;
+  --o1: #7fdbe0; --o2: #92aefb; --o3: #f0b4de; --o4: #a5ecc9; --o5: #ffd0a6; --fieldop: .95;
+  --m4: #c9102f; --m3: #cf5200; --m2: #a87700; --m1: #1c6fd0; --m0: #128059;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--base); color: var(--ink); font: 14px/1.5 var(--font); overflow: hidden; -webkit-text-size-adjust: 100%; }
+h1, h2, h3, h4, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v { unicode-bidi: isolate; overflow-wrap: anywhere; }
+.cc { font: 600 .78em/1.3 var(--mono); padding: 0 .35em; margin: 0 .1em; border-radius: 5px; border: 1px solid var(--t3); color: var(--t3); white-space: nowrap; unicode-bidi: isolate; }
+.mono { font-family: var(--mono); font-size: .92em; }
+.num { font-variant-numeric: tabular-nums; }
+.dim { color: var(--ink3); }
+
+/* ---------- colour field ---------- */
+.field { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--base); }
+.field i { position: absolute; inset: -12%; opacity: var(--fieldop); animation: drift 90s steps(360) infinite alternate; }
+.field i:nth-child(1) { background: radial-gradient(46vmax 40vmax at 14% 12%, var(--o1) 0, transparent 70%), radial-gradient(38vmax 44vmax at 88% 82%, var(--o3) 0, transparent 68%); --dx: 4%; --dy: 3%; }
+.field i:nth-child(2) { background: radial-gradient(52vmax 38vmax at 72% 8%, var(--o2) 0, transparent 70%), radial-gradient(36vmax 32vmax at 6% 92%, var(--o4) 0, transparent 70%); --dx: -4%; --dy: 4%; }
+.field i:nth-child(3) { background:
+  radial-gradient(circle at 24% 88%, transparent 0 13vmax, var(--o1) 18vmax, transparent 27vmax),
+  radial-gradient(circle at 78% 28%, transparent 0 9vmax, var(--o5) 14vmax, transparent 23vmax),
+  radial-gradient(circle at 52% 58%, transparent 0 19vmax, var(--o2) 25vmax, transparent 36vmax);
+  opacity: calc(var(--fieldop) * .55); --dx: 3%; --dy: -4%; }
+@keyframes drift { to { transform: translate(var(--dx), var(--dy)); } }
+.still .field i { animation-play-state: paused; }
+
+/* ---------- glass ---------- */
+/* The blur sits on ::before. On the panel itself it would hide the rows from the toolbar's own blur. */
+.glass { position: relative; isolation: isolate; border-radius: var(--r); box-shadow: var(--shade); }
+.glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, var(--glass2), transparent 40%), var(--glass); box-shadow: var(--inner);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(7px) var(--lens, blur(9px)) saturate(1.55); }
+.glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px; pointer-events: none; z-index: 5;
+  background: linear-gradient(142deg, var(--rim1), var(--rim2) 22%, var(--rim2) 62%, var(--rim3) 88%, var(--rim1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.lite .glass::before, .lite .blur i, .lite .tabs { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lite .glass::before { background: linear-gradient(160deg, var(--glass2), transparent 40%), color-mix(in srgb, var(--solid) 90%, transparent); }
+.lite .bar, .lite .sticky, .lite .tabs { background: var(--solid) !important; }
+
+/* ---------- frame ---------- */
+#app { height: 100%; height: 100dvh; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
+.side { display: flex; flex-direction: column; padding: var(--p); min-height: 0; }
+.brand { display: flex; align-items: center; gap: 11px; padding: 10px 10px 14px; }
+.brand svg { width: 34px; height: 34px; flex: none; }
+.brand b { font: 600 18px/1.15 var(--display); letter-spacing: -.01em; display: block; }
+.brand small { color: var(--ink3); font-size: 12.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand > div { min-width: 0; }
+.tabs { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.tab { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 12px; border-radius: calc(var(--r) - var(--p)); color: var(--ink2); white-space: nowrap; position: relative; flex: none; }
+.tab:hover { background: var(--glass2); color: var(--ink); }
+.tab[aria-selected=true] { color: var(--ink); font-weight: 600; background: linear-gradient(180deg, var(--glass3), var(--glass2)); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim2), 0 6px 16px -10px rgba(0, 0, 0, .5); }
+.tab .badge { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: 12.5px; }
+.sidefoot { margin-top: auto; padding: 12px 10px 6px; color: var(--ink3); font-size: 12.5px; line-height: 1.45; }
+.sidefoot dl { display: grid; gap: 7px; margin-bottom: 12px; }
+.sidefoot dt { font-size: 12px; } .sidefoot dd { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools { display: flex; gap: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim2); color: var(--ink); white-space: nowrap; }
+.btn:hover { background: var(--glass3); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn.small { min-height: 28px; padding: 0 11px; border-radius: 14px; font-size: 12.5px; }
+.tools .btn { flex: 1; padding: 0 8px; }
+main { min-width: 0; min-height: 0; }
+.panel { height: 100%; }
+.panel:focus-visible { outline-offset: 4px; border-radius: var(--r); }
+.scroll { height: 100%; overflow: auto; overflow-x: hidden; border-radius: inherit; overflow-anchor: none; position: relative; scrollbar-color: var(--ink3) transparent; scrollbar-width: thin; }
+h2 { font: 600 22px/1.2 var(--display); letter-spacing: -.015em; }
+h3 { font: 600 16px/1.3 var(--display); letter-spacing: -.005em; }
+
+/* ---------- tier and state marks: shape carries the meaning, colour repeats it ---------- */
+.tm { display: inline-block; flex: none; width: 14px; height: 14px; forced-color-adjust: none; background: var(--c); }
+.t4 { --c: var(--m4); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.t3 { --c: var(--m3); clip-path: polygon(50% 4%, 100% 94%, 0 94%); }
+.t2 { --c: var(--m2); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.t1 { --c: var(--m1); clip-path: circle(38%); }
+.t0 { --c: var(--m0); background: radial-gradient(circle, transparent 3.6px, var(--c) 4px 5.6px, transparent 6px); }
+.s-unknown { --c: var(--unknown); clip-path: polygon(0 36%, 100% 36%, 100% 64%, 0 64%); }
+.s-info { --c: var(--ink3); clip-path: circle(22%); }
+
+/* ---------- overview ---------- */
+.over { display: grid; gap: var(--gap); grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; min-height: 100%; align-content: start; }
+#p-overview > .scroll { border-radius: var(--r) var(--r) 0 0; height: calc(100% + var(--gap)); padding-bottom: var(--gap); }
+.card { padding: 22px 24px; min-width: 0; }
+.card > h3 { margin-bottom: 4px; }
+.card > .sub { color: var(--ink3); margin-bottom: 12px; }
+.hero { grid-column: span 7; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 22px; align-content: center; padding: 28px 30px; }
+.emblem { width: 76px; height: 76px; border-radius: 25px; display: grid; place-items: center; background: radial-gradient(circle at 32% 20%, color-mix(in srgb, var(--tc) 34%, transparent), color-mix(in srgb, var(--tc) 12%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 45%, transparent), inset 0 1.5px 0 var(--rim3), 0 14px 34px -14px color-mix(in srgb, var(--tc) 75%, transparent); }
+.emblem .tm { transform: scale(2.5); }
+.hero .lvl { color: var(--tc); font-weight: 600; font-size: 14.5px; }
+.hero > div { align-self: center; } .hero h2 { font-size: clamp(23px, 1.75vw, 34px); line-height: 1.16; text-wrap: balance; overflow-wrap: anywhere; }
+.hero ul { grid-column: 2; margin-top: 8px; display: grid; gap: 5px; color: var(--ink2); }
+.hero li { padding-left: 16px; position: relative; overflow-wrap: anywhere; }
+.hero li::before { content: ""; position: absolute; left: 1px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--tc); }
+.hero .care { grid-column: 2; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink3); max-width: 78ch; }
+.counts { grid-column: span 5; display: flex; flex-direction: column; }
+.matrix { width: 100%; border-collapse: collapse; }
+.matrix th { font-weight: 400; text-align: left; color: var(--ink2); padding: 0; }
+.matrix thead th { color: var(--ink3); font-size: 13px; text-align: right; padding: 0 10px 6px; }
+.matrix tbody tr { border-top: 1px solid var(--line); }
+.matrix tbody th, .matrix tbody td { vertical-align: middle; } .matrix tbody th div { display: flex; align-items: center; gap: 10px; }
+.matrix td { text-align: right; padding: 3px 0; }
+.matrix td button, .matrix td span { display: inline-block; min-width: 64px; padding: 4px 10px; text-align: right; border-radius: 12px; font: 600 17px/1.35 var(--display); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.matrix td button:hover { background: var(--glass3); }
+.matrix td span { color: var(--ink3); font-weight: 400; }
+.also { color: var(--ink3); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+.gaps { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; padding: 18px 24px; --tc: var(--t2); }
+.gaps .tm { margin-top: 5px; }
+.gaps ul { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px 28px; margin-top: 8px; }
+.gaps li b { font-weight: 600; } .gaps li { color: var(--ink2); overflow-wrap: anywhere; }
+.top { grid-column: span 7; } .keyset { grid-column: span 5; }
+.top li + li { border-top: 1px solid var(--line); }
+.topitem { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 12px; width: calc(100% + 20px); margin: 0 -10px; padding: 9px 10px; border-radius: 14px; align-items: baseline; }
+.topitem:hover { background: var(--glass2); }
+.topitem .tm { align-self: center; } .topitem .nm { font-weight: 600; } .topitem .kind { color: var(--ink3); font-size: 13px; }
+.topitem .why { grid-column: 2 / -1; color: var(--ink2); }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.set { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, auto); gap: 0 12px; padding: 7px 0; align-items: baseline; }
+.set + .set { border-top: 1px solid var(--line); }
+.set .tm { align-self: center; } .set .val { color: var(--ink2); text-align: right; overflow-wrap: anywhere; }
+.set .why { grid-column: 2 / -1; color: var(--ink3); font-size: 13px; overflow-wrap: anywhere; }
+.more { margin-top: 14px; }
+
+/* ---------- lists ---------- */
+.head { position: sticky; top: 0; z-index: 4; }
+/* Browsers leave the last pixels of a backdrop blur sharp, so the layer is larger than its frame. */
+.blur { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.blur i { position: absolute; inset: -40px; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
+.stuck > .blur { bottom: calc(0px - var(--grouph)); }
+.bar { padding: 16px 20px 0; border-radius: var(--r) var(--r) 0 0; background: var(--bar); border-bottom: 1px solid var(--line); }
+.bar1 { display: flex; align-items: center; gap: 12px; }
+.ttl { display: flex; align-items: baseline; gap: 12px; margin-right: auto; white-space: nowrap; } .bar1 .pick { min-height: 36px; border-radius: 18px; } .bar1 .count { color: var(--ink3); font-size: 15px; }
+.search { position: relative; flex: 0 1 400px; min-width: 120px; }
+.search svg { position: absolute; left: 13px; top: 10px; width: 16px; height: 16px; color: var(--ink3); pointer-events: none; }
+.search input { width: 100%; height: 36px; border-radius: 18px; border: 0; padding: 0 14px 0 37px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 5px -2px rgba(0, 0, 0, .25); }
+.search input::placeholder { color: var(--ink3); opacity: 1; text-overflow: ellipsis; } .search input { text-overflow: ellipsis; }
+.bar2 { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 12px 0 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px 0 10px; border-radius: 16px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink2); }
+.chip .num { color: var(--ink3); } .chip .tm { width: 12px; height: 12px; }
+.chip:hover { background: var(--glass3); }
+.chip[aria-pressed=true] { background: var(--accent-bg); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--ink); }
+.chip[aria-pressed=true] .num { color: var(--ink2); }
+.pick { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 12px; border-radius: 16px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink3); }
+.pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pick select { field-sizing: content; border: 0; background: transparent; outline: 0; color: var(--ink); max-width: 150px; height: 32px; cursor: pointer; }
+.pick option { background: var(--solid); color: var(--ink); }
+.pick.on { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-bg); color: var(--ink2); }
+.filterbtn, .phonecsv, .topbtns { display: none; }
+.colhead { display: grid; grid-template-columns: var(--cols); gap: 0 16px; margin: 0 -10px; padding: 0 10px 6px; color: var(--ink3); font-size: 12.5px; }
+.colhead button { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; color: var(--ink3); }
+.colhead button:hover, .colhead button.on { color: var(--ink); }
+.colhead .r { justify-self: end; }
+.arrow { width: 0; height: 0; border: 4px solid transparent; border-bottom: 5px solid currentColor; border-top: 0; } .arrow.d { transform: rotate(180deg); }
+.before { padding: 0 20px; }
+.note { margin: 14px 0 4px; padding: 11px 16px; border-radius: 16px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink2); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; overflow-wrap: anywhere; }
+.note .tm { margin-top: 4px; }
+.jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.list { position: relative; margin: 0 10px; }
+.sticky { position: absolute; left: 0; right: 0; top: 100%; background: var(--bar); border-bottom: 1px solid var(--line); padding: 0 10px; }
+.ghead { display: flex; align-items: center; gap: 11px; width: 100%; height: var(--grouph); padding: 0 10px; border-radius: 14px; }
+.list > .ghead { position: absolute; left: 0; }
+.ghead:hover { background: var(--glass2); }
+.ghead b { font: 600 15px/1 var(--display); } .ghead .n { color: var(--ink2); } .ghead .d { color: var(--ink3); }
+.chev { flex: none; width: 8px; height: 8px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 3px 0 1px; border-radius: 1px; }
+[aria-expanded=true] > .chev, details[open] > summary > .chev { transform: rotate(45deg); }
+.row { position: absolute; left: 0; right: 0; border-radius: 16px; background: linear-gradient(var(--line), var(--line)) no-repeat 10px 0 / calc(100% - 20px) 1px; }
+.rowhead { display: grid; grid-template-columns: var(--cols); gap: 0 16px; align-items: center; width: 100%; height: var(--rowh); padding: 0 10px; border-radius: 16px; overflow: hidden; }
+.rowhead:hover { background: var(--glass2); }
+.row.open { background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim2); }
+.rowhead > * { min-width: 0; }
+.cell { overflow: hidden; } .cell > * { display: block; line-height: 1.4; } .cell small { font-size: 12.5px; color: var(--ink3); }
+.cell.main > :first-child { font-weight: 600; } .cell.r { text-align: right; }
+.tiercell { display: flex; align-items: center; gap: 9px; color: var(--ink2); font-size: 13px; }
+.missing { color: var(--t3); }
+.detail { padding: 4px 16px 18px 42px; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 20px 32px; overflow: hidden; }
+.detail section { min-width: 0; } .detail h4 { font: 600 14px/1.4 var(--display); margin-bottom: 6px; }
+.detail section + section { margin-top: 18px; } .detail .find ~ h4 { margin-top: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.scoreline { color: var(--ink3); margin-bottom: 8px; } .scoreline .btn { margin-left: 6px; }
+.find li { padding: 9px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; }
+.find b { font-weight: 600; } .find p { grid-column: 1 / -1; color: var(--ink2); max-width: 76ch; overflow-wrap: anywhere; }
+.find .found { color: var(--ink); }
+.pts { font: 600 12.5px/1.7 var(--font); padding: 0 9px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink2); white-space: nowrap; align-self: start; font-variant-numeric: tabular-nums; }
+.pts.def { color: var(--t4); box-shadow: inset 0 0 0 1px currentColor; }
+.kv { display: grid; grid-template-columns: 8.6em minmax(0, 1fr); gap: 0 12px; }
+.kv dt { color: var(--ink3); padding: 4px 0; } .kv dd { padding: 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.kv dd .btn { margin-left: 8px; vertical-align: middle; white-space: nowrap; }
+table.data { width: 100%; border-collapse: collapse; }
+table.data th { text-align: left; font-weight: 400; color: var(--ink3); font-size: 12.5px; padding: 4px 16px 4px 0; }
+table.data td { padding: 6px 16px 6px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; color: var(--ink2); }
+table.data td:first-child { color: var(--ink); }
+.nowrap { white-space: nowrap; }
+.empty { padding: 56px 24px; text-align: center; color: var(--ink2); display: grid; gap: 8px; justify-items: center; }
+.empty h3 { color: var(--ink); } .empty p { max-width: 56ch; }
+
+/* ---------- sections ---------- */
+.after { padding: 6px 20px 24px; } .after:empty { padding: 0 0 14px; }
+.page { padding: 22px 24px 30px; }
+.page > p { color: var(--ink3); margin: 4px 0 14px; max-width: 90ch; }
+details.sec { border-radius: 18px; background: var(--glass2); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim2); margin-top: 12px; }
+details.sec > summary { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 6px 18px; cursor: pointer; list-style: none; border-radius: 18px; flex-wrap: wrap; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary .dim { font-weight: 400; }
+details.sec > .in { padding: 0 18px 16px; }
+.in > p { color: var(--ink3); margin-bottom: 8px; max-width: 90ch; }
+.facts { columns: 3 400px; column-gap: 36px; }
+.fact { break-inside: avoid; display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, auto); gap: 0 12px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; align-content: start; }
+.fact .tm { align-self: center; } .fact .val { font-weight: 600; text-align: right; overflow-wrap: anywhere; max-width: 260px; }
+.fact:focus { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 6px; }
+.fact .st { margin-left: 8px; color: var(--ink3); font-weight: 400; font-size: 12.5px; }
+.fact .why, .fact .find { grid-column: 2 / -1; } .fact .why { color: var(--ink3); font-size: 13px; overflow-wrap: anywhere; }
+.scrollx { overflow-x: auto; }
+.coll { display: grid; grid-template-columns: 16px minmax(90px, 160px) 120px 90px minmax(0, 1fr); gap: 0 14px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.coll > * { min-width: 0; overflow-wrap: anywhere; } .coll .tm { align-self: start; margin-top: 4px; } .coll li { overflow-wrap: anywhere; color: var(--ink2); }
+
+/* ---------- loading ---------- */
+#boot { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; }
+#boot > div { padding: 30px 34px; max-width: 520px; }
+#boot p { color: var(--ink2); margin-top: 8px; overflow-wrap: anywhere; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 20; padding: 10px 18px; border-radius: 20px; background: var(--solid); box-shadow: var(--shade), inset 0 0 0 1px var(--line); opacity: 0; transition: opacity .18s; pointer-events: none; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; }
+#print { display: none; }
+
+/* ---------- column sets ---------- */
+.k-files { --cols: 86px minmax(0, 2.3fr) minmax(0, 1.5fr) minmax(0, 1.1fr) 150px 82px; }
+.k-downloads { --cols: 86px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 150px 82px; }
+.k-devices { --cols: 86px minmax(0, 2.2fr) minmax(0, 1.5fr) minmax(0, 1fr) 90px 150px; }
+.k-prefetch { --cols: 86px minmax(0, 2.4fr) minmax(0, 1.4fr) 70px 150px; }
+.k-registry { --cols: 86px minmax(0, 2.4fr) minmax(0, .9fr) minmax(0, 1fr) 150px; }
+.k-events { --cols: 86px minmax(0, 2.2fr) minmax(0, 1.6fr) minmax(0, .9fr) 150px; }
+
+@media (min-width: 1900px) {
+  body { font-size: 15px; } :root { --rowh: 58px; }
+  #app { grid-template-columns: 264px minmax(0, 1fr); --gap: 18px; padding: 18px; }
+  .over { gap: 18px; grid-template-rows: auto 1fr; }
+  .hero { grid-column: span 5; } .counts { grid-column: span 3; } .gaps { grid-column: span 4; align-content: start; padding: 24px 26px; }
+  .gaps ul { grid-template-columns: 1fr; }
+  .top { grid-column: span 7; } .top ul { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-auto-columns: minmax(0, 1fr); gap: 0 40px; } .top li:nth-child(9) { border-top: 0; } .over.nogaps .hero { grid-column: span 7; } .over.nogaps .counts { grid-column: span 5; }
+  .detail { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding-left: 112px; }
+}
+@media (max-width: 1240px) {
+  .hero, .counts, .top, .keyset { grid-column: 1 / -1; } .over { grid-template-rows: none; }
+  .k-files { --cols: 86px minmax(0, 2.2fr) minmax(0, 1.3fr) 150px 82px; } .k-files .c-sig { display: none; }
+  .k-downloads { --cols: 86px minmax(0, 2fr) minmax(0, 1.4fr) 150px; } .k-downloads .c-size, .k-downloads .c-why { display: none; }
+  .k-devices { --cols: 86px minmax(0, 2.2fr) minmax(0, 1.3fr) 90px; } .k-devices .c-seen, .k-devices .c-vendor { display: none; }
+  .detail { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  :root { --r: 24px; --rowh: 72px; --gap: 10px; }
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 10px 10px 0; }
+  .side { padding: 7px 8px; isolation: auto; border-radius: 22px; }
+  .brand { padding: 0 0 0 2px; } .brand > div { margin-right: auto; } .sidefoot { display: none; }
+  .tabs { position: fixed; z-index: 8; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); flex-direction: row; margin: 0; padding: 6px; border-radius: 29px; overflow: auto hidden;
+    background: var(--bar); box-shadow: var(--shade), var(--inner), inset 0 0 0 1px var(--rim2); -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(5px) var(--lens, blur(8px)) saturate(1.6); }
+  .tab { min-height: 46px; padding: 0 16px; border-radius: 23px; }
+  .topbtns { display: flex !important; }
+  .panel.glass { border-radius: var(--r) var(--r) 0 0; }
+  .scroll { padding-bottom: 84px; } #p-overview > .scroll { padding-bottom: 84px; border-radius: var(--r) var(--r) 0 0; }
+  .over > * { grid-column: 1 / -1; } .card { padding: 18px; }
+  .hero { grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; padding: 20px 18px; align-items: center; } .hero h2 { font-size: 21px; } .hero ul, .hero .care { grid-column: 1 / -1; }
+  .emblem { width: 58px; height: 58px; border-radius: 19px; } .emblem .tm { transform: scale(1.9); }
+  .matrix thead th { padding: 0 6px 6px; } .matrix td button, .matrix td span { min-width: 44px; padding: 4px 6px; }
+  .bar { padding: 12px 14px 0; } .bar1 { flex-wrap: wrap; gap: 8px; } .ttl { flex: 1 1 100%; } .search { flex: 1 1 0; order: 3; min-width: 0; } .filterbtn { display: inline-flex; order: 4; width: 96px; padding: 0 8px; } .bar1 .csv { display: none; }
+  .search input { font-size: 16px; }
+  .bar2 { display: none; padding-top: 10px; } .head:has(.expand) { position: relative; } .bar.expand .bar2 { display: flex; } .bar:not(.expand) .bar1 { padding-bottom: 12px; }
+  .pick { min-height: 38px; } .chip { min-height: 38px; }
+  .colhead { display: none; }
+  .list { margin: 0 4px; } .before, .after { padding-left: 14px; padding-right: 14px; } .page { padding: 18px 14px 24px; }
+  .rowhead { --cols: 16px minmax(0, 1fr) auto !important; gap: 0 11px; }
+  .tiercell > span:not(.tm), .c-why, .c-sig, .c-size, .c-vendor, .c-runs, .c-src { display: none; }
+  .phonecsv { display: inline-flex !important; min-height: 38px !important; }
+  .c-time { max-width: 124px; font-size: 13px; text-align: right; } .c-from { max-width: 110px; font-size: 12.5px; } .k-downloads .c-time { display: none; }
+  .ghead .d { display: none; }
+  .detail { padding: 2px 12px 16px; } .kv { grid-template-columns: 96px minmax(0, 1fr); gap: 0 10px; }
+  .coll { grid-template-columns: 16px minmax(0, 1fr) auto; } .coll .ms { display: none; } .coll ul { grid-column: 2 / -1; }
+  .evid, .evid tbody, .evid tr, .evid td { display: block; } .evid thead { display: none; } .evid tr { border-top: 1px solid var(--line); padding: 7px 0; } .evid td { border: 0 !important; padding: 0 !important; }
+  .fact .val { max-width: 170px; }
+  .toast { bottom: 92px; }
+}
+@media (max-width: 860px) and (max-height: 520px), (max-height: 420px) { .head { position: relative; } .sidefoot { display: none; } }
+@media (min-width: 861px) and (max-height: 700px) { .sidefoot dl { display: none; } .tab { min-height: 34px; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-transparency: reduce) {
+  .glass::before, .blur i, .tabs { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .glass::before, .bar, .sticky, .toast { background: var(--solid) !important; } .field i { display: none; }
+}
+@media (prefers-contrast: more) { :root { --line: currentColor; } .glass::before, .bar, .sticky { background: var(--solid); } }
+@media (forced-colors: active) { .glass, .btn, .chip, .pick, .row.open, details.sec, .tab[aria-selected=true], .chip[aria-pressed=true] { border: 1px solid; } .chip[aria-pressed=true], .tab[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -3px; } }
+
+@media print {
+  @page { margin: 14mm; }
+  html, body { height: auto; overflow: visible; background: #fff; color: #111; }
+  #app, .field, .toast, #boot { display: none !important; }
+  #print { display: block; font: 10pt/1.45 var(--font); color: #111; --line: #ccc; --ink: #111; --ink2: #222; --ink3: #444; --t4: #a00f2c; --t3: #964000; --t2: #735300; --t1: #1255a3; --t0: #0b6243; --unknown: #574599; --m4: #c9102f; --m3: #cf5200; --m2: #a87700; --m1: #1c6fd0; --m0: #128059; }
+  #print h1 { font-size: 18pt; } #print h2 { font-size: 13pt; margin: 14pt 0 4pt; break-after: avoid; } #print p { margin: 3pt 0; overflow-wrap: anywhere; } #print ul { list-style: disc; padding-left: 16pt; }
+  #print li { overflow-wrap: anywhere; } #print .item { break-inside: avoid; border-top: 1px solid #ccc; padding: 6pt 0; }
+  #print .tm { print-color-adjust: exact; -webkit-print-color-adjust: exact; width: 9pt; height: 9pt; margin-right: 5pt; }
+  #print table { width: 100%; border-collapse: collapse; } #print th, #print td { text-align: left; vertical-align: top; border-top: 1px solid #ccc; padding: 3pt 6pt 3pt 0; overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<div class="field" aria-hidden="true"><i></i><i></i><i></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lenses"></defs></svg>
+<div id="boot"><div class="glass" role="status"><h2 id="bootTitle">Opening report</h2><p id="bootText">Reading the scan data. Large scans take a few seconds.</p></div></div>
+<noscript><p style="padding:24px">This report needs JavaScript to show its contents. It runs only inside this file and makes no network requests.</p></noscript>
+<div id="app" hidden>
+  <header class="side glass" data-lens>
+    <div class="brand">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="11" fill="var(--accent-bg)" stroke="var(--accent)" stroke-opacity=".55"/><circle cx="15.5" cy="15.5" r="6.8" fill="none" stroke="var(--accent)" stroke-width="2.4"/><path d="M20.6 20.6l5 5" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round"/></svg>
+      <div><b>PcCheck</b><small id="brandPc" class="v"></small></div>
+      <span class="topbtns tools"></span>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Report sections" id="tabs" data-lens></div>
+    <div class="sidefoot"><dl id="sideMeta"></dl><div class="tools"></div></div>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="print"></div>
+<script id="payload" type="application/octet-stream">__PAYLOAD__</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id), root = document.documentElement;
+const TIERS = ['Clean', 'Low', 'Medium', 'High', 'Confirmed'];
+const TIER_TEXT = [
+  'Nothing notable found',
+  'Minor or easily explained signals',
+  'Some signals, worth a look',
+  'Several strong signals together',
+  'Exact match with a known cheat or DMA identity'];
+const KINDS = ['Reference only', 'Ran', 'Was present', 'File modified', 'Downloaded', 'Installed or registered', 'Deleted', 'Detected', 'Connected'];
+const SIGS = ['Not checked', 'Signed', 'Signed (Windows catalog)', 'Unsigned', 'Invalid signature', 'Untrusted signer', 'Could not be checked'];
+const SIG_TEXT = ['The signature was not checked in this scan.', 'The file carries a valid signature.', 'Valid signature, stored in a Windows catalog instead of the file.', 'The file has no signature. Much ordinary software has none.', 'The file has a signature that does not match its contents. It was changed after signing, or is damaged.', 'The file is signed, but Windows does not trust the signer.', 'The signature could not be checked.'];
+const STATES = { good: ['OK', 't0', 3], warn: ['Attention', 't2', 1], bad: ['Problem', 't4', 0], unknown: ['Unknown', 's-unknown', 2], info: ['Info', 's-info', 4] };
+const STATUS = { ok: ['Complete', 't0'], partial: ['Partial', 't2'], failed: ['Failed', 't4'], skipped: ['Skipped', 's-unknown'] };
+const CARE = 'These findings are evidence, not proof that anyone cheated. Read the explanation on each item and ask the owner of the PC before you draw a conclusion.';
+const NF = new Intl.NumberFormat('en-US');
+const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+const arr = a => Array.isArray(a) ? a : [];
+const tierOf = t => t >= 0 && t <= 4 ? t | 0 : 0;
+const plural = (n, one, many) => NF.format(n) + ' ' + (n === 1 ? one : many);
+const baseName = p => { p = String(p); const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')); return i < 0 ? p : p.slice(i + 1); };
+
+/* ---------- safe text: everything from the scanned PC goes through show() or textContent ---------- */
+const ODD = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const ODDG = new RegExp(ODD.source, 'g');
+const code = c => 'U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+const plain = s => String(s).replace(ODDG, c => '[' + code(c) + ']');
+function show(el, s, max) {
+  s = s == null ? '' : String(s);
+  if (max && s.length > max) s = s.slice(0, max) + '\u2026';
+  el.classList.add('v');
+  if (!ODD.test(s)) { el.textContent = s; return el; }
+  el.textContent = ''; let at = 0;
+  for (const m of s.matchAll(ODDG)) {
+    if (m.index > at) el.append(s.slice(at, m.index));
+    const c = h('span', 'cc', code(m[0])); c.title = 'Hidden or text-reordering character, shown as its code'; el.append(c); at = m.index + 1;
+  }
+  if (at < s.length) el.append(s.slice(at));
+  return el;
+}
+function h(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const LONG = 800;
+function val(s, cls, tag) {
+  s = s == null ? '' : String(s); const e = show(h(tag || 'span', cls), s, LONG);
+  if (s.length > LONG) e.append(' ', button('Show all ' + NF.format(s.length) + ' characters', () => show(e, s), 'btn small'));
+  return e;
+}
+function button(text, fn, cls) { const b = h('button', cls == null ? 'btn' : cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+const mark = (t, label) => { const f = document.createDocumentFragment(), m = h('span', 'tm ' + (typeof t === 'number' ? 't' + t : t)); m.setAttribute('aria-hidden', 'true'); f.append(m); if (label) f.append(h('span', 'sr', label + '. ')); return f; };
+const SVG = {
+  search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.4 10.4l3.4 3.4', theme: 'M8 2a6 6 0 1 0 0 12zM8 2a6 6 0 0 1 0 12', print: 'M4.5 6V2.5h7V6M4.5 11.5h-2V6.2h11v5.3h-2M4.5 9.5h7v4h-7z', save: 'M8 2.5v7.2M5 7l3 3 3-3M3 13h10', filter: 'M2.5 4.5h11M4.5 8h7M6.5 11.5h3'
+};
+function icon(n) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', SVG[n]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.5'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+  s.append(p); return s;
+}
+
+/* ---------- time and size ---------- */
+let offset = 0, offsetText = 'UTC';
+const two = n => String(n).padStart(2, '0');
+function stamp(ms, off, sec) {
+  if (typeof ms !== 'number' || !isFinite(ms)) return '';
+  const d = new Date(ms + off * 60000);
+  if (isNaN(d)) return '';
+  return d.getUTCFullYear() + '-' + two(d.getUTCMonth() + 1) + '-' + two(d.getUTCDate()) + ' ' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + (sec ? ':' + two(d.getUTCSeconds()) : '');
+}
+const local = (ms, sec) => stamp(ms, offset, sec);
+function time(ms, sec, none) {
+  const s = local(ms, sec);
+  if (!s) return h('span', 'dim', none || 'Unknown');
+  const e = h('time', 'num nowrap', s); e.dateTime = new Date(ms).toISOString(); e.title = stamp(ms, 0, true) + ' UTC';
+  return e;
+}
+function size(n) {
+  if (typeof n !== 'number' || !(n >= 0)) return '';
+  if (n < 1024) return n + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB', 'PB']; let i = -1; do { n /= 1024; i++; } while (n >= 1023.95 && i < 4);
+  return n.toFixed(n < 10 ? 1 : 0) + ' ' + u[i];
+}
+const kindText = k => typeof k === 'number' ? KINDS[k] || 'Other' : k == null ? KINDS[0] : String(k);
+
+/* ---------- small actions ---------- */
+let toastTimer;
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('show'), 1900); }
+async function copy(text, what) {
+  text = String(text); let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (e) {
+    const t = h('textarea'), back = document.activeElement; t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+    t.remove(); if (back) back.focus({ preventScroll: true });
+  }
+  toast(ok ? what + ' copied' : 'The browser did not allow copying');
+}
+const copyBtn = (label, text, what) => button(label, () => copy(text, what), 'btn small');
+
+/* ---------- CSV: quoted, and safe to open in a spreadsheet ---------- */
+function csvText(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return String(v);
+  let s = String(v);
+  // A leading quote mark stops a cell from being read as a formula. The second rule covers spreadsheets that split on ; or tab.
+  if (/^[\s\u0000-\u001f\ufeff\u200b]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
+  s = s.replace(/([;\t\r\n]\s*"*)([=+\-@\uff1d\uff0b\uff0d\uff20])/g, "$1'$2");
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function exportCsv(ds, idx) {
+  const parts = ['\ufeff' + ds.csv.map(c => csvText(c[0])).join(',') + '\r\n']; let buf = [];
+  for (let k = 0; k < idx.length; k++) {
+    buf.push(ds.csv.map(c => csvText(c[1](idx[k]))).join(','));
+    if (buf.length === 5000) { parts.push(buf.join('\r\n') + '\r\n'); buf = []; }
+  }
+  if (buf.length) parts.push(buf.join('\r\n') + '\r\n');
+  const url = URL.createObjectURL(new Blob(parts, { type: 'text/csv;charset=utf-8' })), a = h('a');
+  a.href = url; a.download = 'PcCheck-' + (String(D.meta.computer || 'PC').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40)) + '-' + ds.id + '.csv';
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast('Exported ' + plural(idx.length, 'row', 'rows'));
+}
+const csvTime = ms => local(ms, true);
+const csvFindings = fs => ranked(fs).map(x => (isNote(x.r) ? 'Note: ' : '') + x.r.title + (x.f[1] ? ': ' + x.f[1] : '')).join(' | ');
+
+/* ---------- virtual list: only rows near the view exist in the page ---------- */
+const MAX_PX = 8e6;   // browsers clamp very tall elements; past this height the scroll position is mapped instead
+class VList {
+  constructor(scroller, el, bar, sticky, ds) {
+    Object.assign(this, { sc: scroller, el, bar, sticky, ds, groups: [], live: new Map(), open: new Map(), closed: new Set(), off: 0, vTop: 0, last: 0, total: 0, vh: 0 });
+    this.maxPx = VList.maxPx || MAX_PX;
+    this.ro = new ResizeObserver(es => this.measured(es));
+    scroller.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    el.addEventListener('keydown', e => this.onKey(e));
+    new ResizeObserver(() => this.resize()).observe(scroller);
+    new ResizeObserver(() => this.resize()).observe(bar);
+  }
+  resize() {
+    if (!this.sc.clientHeight) return;
+    const cs = getComputedStyle(this.sc);
+    this.H = parseFloat(cs.getPropertyValue('--rowh')); this.GH = parseFloat(cs.getPropertyValue('--grouph')); this.vh = this.sc.clientHeight;
+    this.inset = getComputedStyle(this.bar).position === 'sticky' ? this.bar.offsetHeight : 0;
+    this.sc.style.scrollPaddingTop = this.inset + this.GH + 6 + 'px';
+    const anchor = this.at(this.vTop + this.inset); this.layout();
+    if (anchor && this.scaled) this.vTop = Math.max(this.vTop, 0);
+    this.sync(); this.render();
+  }
+  setGroups(groups) {
+    for (const e of this.live.values()) { this.ro.unobserve(e); e.remove(); }
+    this.live.clear(); this.groups = groups;
+    for (const g of groups) {
+      g.ex = [];
+      if (this.open.size) for (const i of this.open.keys()) { const p = g.idx.indexOf(i); if (p >= 0) g.ex.push({ i, p }); }
+      g.ex.sort((a, b) => a.p - b.p);
+    }
+    this.layout(); this.sync(); this.render();
+  }
+  layout() {
+    let y = 0;
+    for (const g of this.groups) {
+      g.y = y; y += this.GH || 46;
+      if (!this.closed.has(g.key)) { y += g.idx.length * (this.H || 54); for (const x of g.ex) y += this.open.get(x.i) || 0; }
+      g.end = y; y += 8;
+    }
+    this.total = y; this.scaled = y > this.maxPx; this.real = this.scaled ? this.maxPx : y;
+    this.el.style.height = this.real + 'px';
+  }
+  get rel() { return this.sc.scrollTop - this.el.offsetTop; }
+  sync() { const r = this.rel; this.last = r; if (!this.scaled) this.vTop = r; this.clamp(r); }
+  clamp(r) {
+    const vEnd = this.total - this.vh, rEnd = this.real - this.vh;
+    if (!this.scaled) this.vTop = r; else if (r <= 0) this.vTop = r; else if (r >= rEnd) this.vTop = vEnd + r - rEnd; else this.vTop = Math.min(Math.max(this.vTop, 0), vEnd);
+    this.off = this.vTop - r;
+  }
+  onScroll() {
+    const r = this.rel, d = r - this.last; this.last = r;
+    if (this.scaled) {
+      if (d === 0) return;
+      this.vTop = Math.abs(d) > this.vh * 1.5 ? r / (this.real - this.vh) * (this.total - this.vh) : this.vTop + d;
+      clearTimeout(this.idle); this.idle = setTimeout(() => this.settle(), 180);
+    }
+    this.clamp(r); this.render(); glassWatch();
+  }
+  // Bring the scrollbar back in line with the true position once scrolling stops.
+  settle() {
+    if (Math.abs(this.rel - this.last) > 1) return;   // a scroll event is still on its way and will call this again
+    if (!this.scaled || this.vTop <= 0 || this.vTop >= this.total - this.vh) return;
+    const want = this.vTop / (this.total - this.vh) * (this.real - this.vh);
+    if (Math.abs(want - this.rel) < 2) return;
+    this.sc.scrollTop = want + this.el.offsetTop; this.last = this.rel; this.off = this.vTop - this.last; this.render();
+  }
+  scrollTo(y) {
+    if (this.scaled && y > 0) { this.vTop = Math.min(y, this.total - this.vh); this.sc.scrollTop = this.vTop / (this.total - this.vh) * (this.real - this.vh) + this.el.offsetTop; this.last = this.rel; this.off = this.vTop - this.last; }
+    else { this.sc.scrollTop = y + this.el.offsetTop; this.sync(); }
+    this.render();
+  }
+  y(g, p) { if (p < 0) return g.y; let y = g.y + this.GH + p * this.H; for (const x of g.ex) { if (x.p >= p) break; y += this.open.get(x.i) || 0; } return y; }
+  pos(g, y) {
+    y -= g.y + this.GH; if (y < 0) return -1;
+    let extra = 0;
+    for (const x of g.ex) { const top = x.p * this.H + extra; if (y < top + this.H) break; const e = this.open.get(x.i) || 0; if (y < top + this.H + e) return x.p; extra += e; }
+    return Math.min(g.idx.length - 1, Math.floor((y - extra) / this.H));
+  }
+  at(y) { for (const g of this.groups) if (y < g.end) return { g, p: this.closed.has(g.key) ? -1 : this.pos(g, y) }; return null; }
+  render() {
+    if (!this.H || !this.vh) return;
+    const a = this.vTop - this.H * 6, b = this.vTop + this.vh + this.H * 6, want = [];
+    for (const g of this.groups) {
+      if (g.end < a || g.y > b) continue;
+      if (g.y + this.GH > a) want.push(['g' + g.key, g, -1]);
+      if (this.closed.has(g.key)) continue;
+      const to = this.pos(g, b);
+      for (let p = Math.max(0, this.pos(g, a)); p <= to; p++) want.push([g.idx[p], g, p]);
+    }
+    const keep = new Set(want.map(w => w[0]));
+    for (const [k, e] of this.live) if (!keep.has(k)) {
+      if (e.contains(document.activeElement)) { const w = e._w; w[0] = k; if (this.y(w[1], w[2]) < this.vTop) want.unshift(w); else want.push(w); continue; }
+      this.ro.unobserve(e); e.remove(); this.live.delete(k);
+    }
+    let cur = this.el.firstChild;
+    for (const w of want) {
+      let e = this.live.get(w[0]);
+      if (!e) { e = w[2] < 0 ? this.ghead(w[1]) : this.row(w[0], w[1], w[2]); this.live.set(w[0], e); }
+      e._w = w;
+      const t = Math.round((this.y(w[1], w[2]) - this.off) * 8) / 8;
+      if (e._t !== t) { e.style.top = t + 'px'; e._t = t; }
+      if (e === cur) cur = cur.nextSibling; else this.el.insertBefore(e, cur);
+    }
+    this.stick();
+  }
+  stick() {
+    const y = this.vTop + this.inset; let g = null;
+    for (const x of this.groups) if (x.y < y - 1 && x.end > y + this.GH / 2) g = x;
+    if (!g || !this.inset || this.closed.has(g.key)) { this.sticky.hidden = true; this.sticky._g = null; this.bar.classList.remove('stuck'); return; }
+    if (this.sticky._g !== g) {
+      this.sticky.textContent = ''; this.sticky._g = g; const e = this.ghead(g); this.sticky.append(e);
+    }
+    this.sticky.hidden = false; this.bar.classList.add('stuck');
+  }
+  ghead(g) {
+    const b = h('button', 'ghead', h('span', 'chev'));
+    b.type = 'button'; b.setAttribute('aria-expanded', String(!this.closed.has(g.key)));
+    if (g.tier != null) b.append(mark(g.tier));
+    b.append(h('b', null, g.label), h('span', 'n num', NF.format(g.idx.length)), h('span', 'd ell', g.text));
+    b.addEventListener('click', () => {
+      const stuck = b.parentNode === this.sticky;
+      if (this.closed.has(g.key)) this.closed.delete(g.key); else this.closed.add(g.key);
+      for (const [k, e] of this.live) if (k === 'g' + g.key) { e.setAttribute('aria-expanded', String(!this.closed.has(g.key))); }
+      this.layout(); this.sync(); this.sticky._g = null;
+      if (stuck) { this.scrollTo(g.y - this.inset); this.focus(g, -1); } else this.render();
+    });
+    return b;
+  }
+  row(i, g, p) {
+    const e = h('div', 'row'), b = h('button', 'rowhead'); b.type = 'button';
+    e.setAttribute('role', 'listitem'); e.setAttribute('aria-setsize', g.idx.length); e.setAttribute('aria-posinset', p + 1);
+    b.setAttribute('aria-expanded', String(this.open.has(i))); this.ds.cells(b, i); e.append(b);
+    if (this.open.has(i)) this.addDetail(e, i);
+    b.addEventListener('click', () => this.toggle(i));
+    return e;
+  }
+  addDetail(e, i) { const d = h('div', 'detail'); d._i = i; this.ds.detail(d, i); e.classList.add('open'); e.append(d); e._d = d; this.ro.observe(d); }
+  toggle(i, force) {
+    const e = this.live.get(i), was = this.open.has(i);
+    if (force && was) return;
+    const w = e && e._w;
+    if (was) {
+      this.open.delete(i); if (e) { this.ro.unobserve(e._d); e._d.remove(); e.classList.remove('open'); }
+      for (const g of this.groups) g.ex = g.ex.filter(x => x.i !== i);
+    } else {
+      this.open.set(i, 0); if (e) this.addDetail(e, i);
+      for (const g of this.groups) { const p = w ? (w[1] === g ? w[2] : -1) : g.idx.indexOf(i); if (p >= 0) { g.ex.push({ i, p }); g.ex.sort((a, b) => a.p - b.p); } }
+    }
+    if (e) e.firstChild.setAttribute('aria-expanded', String(!was));
+    this.layout(); this.sync(); this.render();
+  }
+  measured(es) {
+    let shift = 0, any = false;
+    for (const x of es) {
+      const d = x.target, i = d._i; if (!d.isConnected || !this.open.has(i)) continue;
+      const now = d.offsetHeight, was = this.open.get(i); if (now === was) continue;
+      const w = d.parentNode._w; any = true;
+      if (was && this.y(w[1], w[2]) + this.H + was < this.vTop + this.inset) shift += now - was;
+      this.open.set(i, now);
+    }
+    if (!any) return;
+    this.layout(); if (shift) this.scrollTo(this.vTop + shift); else { this.sync(); this.render(); }
+  }
+  focus(g, p) {
+    const y = this.y(g, p), top = this.vTop + this.inset + (p < 0 ? 0 : this.GH), h1 = p < 0 ? this.GH : this.H;
+    if (y < top) this.scrollTo(y - this.inset - (p < 0 ? 0 : this.GH)); else if (y + h1 > this.vTop + this.vh - 8) this.scrollTo(y + h1 - this.vh + 8);
+    this.render();
+    const e = this.live.get(p < 0 ? 'g' + g.key : g.idx[p]); if (e) (p < 0 ? e : e.firstChild).focus({ preventScroll: true });
+  }
+  onKey(e) {
+    const host = e.target.closest('.row, .ghead');
+    if (!host || !host._w || !(e.target.classList.contains('rowhead') || e.target.classList.contains('ghead')) || e.ctrlKey || e.metaKey || e.altKey) return;
+    let gi = this.groups.indexOf(host._w[1]), p = host._w[2]; const len = g => this.closed.has(g.key) ? 0 : g.idx.length, page = Math.max(1, Math.floor((this.vh - this.inset - this.GH) / this.H) - 1);
+    let n = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }[e.key];
+    if (!n || gi < 0) return;
+    e.preventDefault();
+    if (n === Infinity) { gi = this.groups.length - 1; p = len(this.groups[gi]) - 1; }
+    else if (n === -Infinity) { gi = 0; p = -1; }
+    else {
+      p += n;
+      while (p >= len(this.groups[gi])) { if (gi === this.groups.length - 1) { p = len(this.groups[gi]) - 1; break; } p -= len(this.groups[gi]) + 1; gi++; }
+      while (p < -1) { if (gi === 0) { p = -1; break; } gi--; p += len(this.groups[gi]) + 1; }
+    }
+    this.focus(this.groups[gi], p);
+  }
+  reveal(i) {
+    for (const g of this.groups) {
+      const p = g.idx.indexOf(i); if (p < 0) continue;
+      this.closed.delete(g.key); this.toggle(i, true); this.layout(); this.scrollTo(this.y(g, p) - this.inset - this.GH - 4); this.focus(g, p); return true;
+    }
+    return false;
+  }
+}
+
+/* ---------- pieces shared by the details ---------- */
+let D, F = {}, rows = [];
+const ruleOf = id => { const r = own(D.rules, id) || {}; return { id, title: r.title || String(id), explain: r.explain || 'This report has no description for this rule.', weight: typeof r.weight === 'number' ? r.weight : null, definitive: r.definitive === true, group: r.group }; };
+// A rule worth 0 points is a note: it informs, and never speaks against the item.
+const isNote = r => !r.definitive && r.weight === 0, against = r => r.definitive || r.weight == null || r.weight > 0;
+const ranked = fs => arr(fs).map(f => ({ f, r: ruleOf(f[0]) })).sort((a, b) => (b.r.definitive - a.r.definitive) || (b.r.weight || 0) - (a.r.weight || 0) || (String(a.r.id) < String(b.r.id) ? -1 : String(a.r.id) > String(b.r.id) ? 1 : 0));
+const hits = fs => ranked(fs).filter(x => against(x.r));
+// The engine's sum, for rows that come without a score.
+function scoreOf(fs) {
+  const seen = new Set(), cap = { name: 0, tweak: 0 }; let sum = 0, def = false;
+  for (const { r } of ranked(fs)) { if (seen.has(r.id)) continue; seen.add(r.id); def = def || r.definitive; if (own(cap, r.group) != null && r.weight > 0) cap[r.group] += r.weight; else sum += r.weight || 0; }
+  sum += Math.min(cap.name, 30) + Math.min(cap.tweak, 30); return { score: sum, tier: def ? 4 : sum >= 70 ? 3 : sum >= 40 ? 2 : sum >= 15 ? 1 : 0 };
+}
+const pts = r => r.definitive ? h('span', 'pts def', 'Definitive') : isNote(r) ? h('span', 'pts', 'Note') : h('span', 'pts', r.weight == null ? 'No weight' : (r.weight > 0 ? '+' : '\u2212') + Math.abs(r.weight) + ' points');
+function findList(items) {
+  const u = h('ul', 'find');
+  for (const { f, r } of items) u.append(h('li', null, val(r.title, null, 'b'), pts(r), val(r.explain, null, 'p'), f[1] ? h('p', 'found', 'Found: ', val(f[1])) : null));
+  return u;
+}
+function findSection(fs, tier, score, from) {
+  const all = ranked(fs), list = all.filter(x => !isNote(x.r)), notes = all.filter(x => isNote(x.r)), s = h('section', null, h('h4', null, tier > 0 ? 'Why it is in this group' : 'Findings'));
+  if (from) s.append(val(from, null, 'p'));
+  if (list.length) {
+    if (typeof score === 'number') {
+      const seen = new Set(); let sum = 0, def = false; for (const { r } of list) { if (!seen.has(r.id)) sum += r.weight || 0; seen.add(r.id); def = def || r.definitive; }
+      s.append(h('p', 'scoreline', 'Score ' + score + ', ' + TIERS[tier] + '.' + (def ? ' An exact match alone puts it in Confirmed.' : sum !== score ? ' The points below add up to ' + sum + ', but not all of them count.' : ''), button('How scoring works', () => go('details', 'scoring'), 'btn small')));
+    }
+    s.append(findList(list));
+  } else if (!from) s.append(h('p', 'dim', tier > 0 ? 'The report gives no reason for this rating.' + (from === undefined ? ' Most often the row has the rating of the file it names.' : '') : (notes.length ? 'No rule counts against this item.' : 'No rule matched.') + ' That means nothing notable was found, not that the item is proven safe.'));
+  if (notes.length) s.append(h('h4', null, 'Notes'), h('p', 'scoreline', 'For information. Notes are worth 0 points.'), findList(notes));
+  return s;
+}
+// Prefetch and registry rows carry no findings. A row rated on its own gives the reason in its detail text.
+const fromSection = o => tierOf(o.tier) > 0 ? findSection(o.findings, tierOf(o.tier), null, o.tierFrom || o.detail || o.tierFrom) : null;
+const rowNote = o => tierOf(o.tier) > 0 && !o.tierFrom ? null : o.detail;
+function kv(pairs) {
+  const d = h('dl', 'kv');
+  for (const [k, v] of pairs) { if (v == null || v === '') continue; d.append(typeof k === 'string' ? val(k, null, 'dt') : h('dt', null, k), h('dd', null, v instanceof Node ? v : val(v))); }
+  return d;
+}
+const sect = (title, ...kids) => h('section', null, h('h4', null, title), ...kids);
+function chunked(items, make, into, first) {
+  let at = 0;
+  const step = n => { const f = document.createDocumentFragment(), to = Math.min(items.length, at + n); for (; at < to; at++) f.append(make(items[at])); into.append(f); };
+  step(first);
+  if (at >= items.length) return null;
+  const b = button('', () => { step(500); if (at >= items.length) b.remove(); else label(); }, 'btn small more'), label = () => { b.textContent = 'Show ' + Math.min(500, items.length - at) + ' more of ' + NF.format(items.length); };
+  label(); return b;
+}
+function dataTable(cols, items, make, cls) {
+  const body = h('tbody'), head = h('tr'); for (const c of cols) { const t = val(c, null, 'th'); t.scope = 'col'; head.append(t); }
+  const t = h('table', 'data ' + (cls || ''), h('thead', null, head), body), more = chunked(items, make, body, 100);
+  return h('div', 'scrollx', t, more);
+}
+function evidenceSection(ev) {
+  ev = arr(ev).slice().sort((a, b) => (b[2] == null ? -Infinity : b[2]) - (a[2] == null ? -Infinity : a[2]) || 0);
+  const s = h('section', null, h('h4', null, 'Evidence'));
+  if (!ev.length) { s.append(h('p', 'dim', 'No Windows record mentions this file. It was found on disk only.')); return s; }
+  s.append(h('p', 'scoreline', 'Only entries marked \u201cRan\u201d prove that the program was started.'),
+    dataTable(['Time', 'Shows', 'Source', 'User', 'Detail'], ev, x => h('tr', null, h('td', null, time(x[2], true, 'No time')), h('td', null, kindText(x[1])), h('td', null, val(x[0])), h('td', null, val(x[3])), h('td', null, val(x[4]))), 'evid'));
+  return s;
+}
+function fileIndex(path) {
+  if (!path) return -1;
+  const p = String(path).toUpperCase(), cut = p.lastIndexOf('\\'), dir = p.slice(0, cut), name = p.slice(cut + 1), dirs = arr(D.dirs), hit = new Set();
+  for (let i = 0; i < dirs.length; i++) if (String(dirs[i]).replace(/\\$/, '').toUpperCase() === dir) hit.add(i);
+  if (hit.size) for (let i = 0; i < rows.length; i++) if (hit.has(rows[i][F.dir]) && String(rows[i][F.name]).toUpperCase() === name) return i;
+  return -1;
+}
+function pathActions(path, extra) {
+  const a = h('div', 'actions'), i = fileIndex(path);
+  if (path) a.append(copyBtn('Copy path', path, 'Path'));
+  if (i >= 0) a.append(button('Open in Executables', () => go('executables', i), 'btn small'));
+  if (extra) a.append(...extra);
+  return a.childNodes.length ? a : '';
+}
+const cell = (cls, ...kids) => h('span', 'cell ' + cls, ...kids);
+const two2 = (cls, a, b) => cell(cls, a instanceof Node ? a : show(h('span', 'ell'), a, 300), b == null || b === '' ? null : b instanceof Node ? b : show(h('small', 'ell'), b, 400));
+const tierCell = t => h('span', 'tiercell', mark(t), h('span', null, TIERS[t]), );
+function whyCell(fs) {
+  const list = hits(fs), rest = list.length ? null : ranked(fs)[0]; if (list.length) return two2('c-why', list[0].r.title, list.length > 1 ? 'and ' + plural(list.length - 1, 'more finding', 'more findings') : null);
+  return two2('c-why', h('span', 'dim', 'No findings'), rest ? (isNote(rest.r) ? 'Note: ' : '') + rest.r.title : null);
+}
+const timeCell = (ms, sub, none) => { const s = local(ms); const t = h('span', s ? 'num ell' : 'dim ell', s || none || 'Unknown'); if (s) t.title = stamp(ms, 0, true) + ' UTC'; return two2('c-time', t, s ? sub : null); };
+
+/* ---------- datasets ---------- */
+function makeSets() {
+  const f = D.files || {}, cols = arr(f.cols); rows = arr(f.rows); cols.forEach((c, i) => { F[c] = i; });
+  const dirs = arr(D.dirs), pubs = arr(D.pubs);
+  const col = c => i => rows[i][F[c]], dir = i => dirs[rows[i][F.dir]], pub = i => pubs[rows[i][F.pub]];
+  const full = i => { const d = dir(i), n = col('name')(i); return d == null ? String(n) : String(d).replace(/\\$/, '') + '\\' + n; };
+  const sigGroup = i => { const s = col('sig')(i); return s === 1 || s === 2 ? 'signed' : s === 3 ? 'unsigned' : s === 4 || s === 5 ? 'bad' : 'none'; };
+  const objSet = (id, list, o) => Object.assign({ id, n: list.length, tier: i => tierOf(list[i].tier), at: i => list[i] }, o);
+  const field = (list, k) => i => list[i][k];
+  const textMatch = (list, keys) => re => { const deep = (v) => v != null && (Array.isArray(v) ? v.some(deep) : re.test(v)); return i => { const o = list[i]; for (const k of keys) if (deep(o[k])) return true; return false; }; };
+  const uniq = (n, get, name) => () => { const m = new Map(); for (let i = 0; i < n; i++) { const v = get(i); if (v != null && v !== '') m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, c]) => [v, plain(v).slice(0, 40) + ' (' + NF.format(c) + ')']); };
+  const dl = arr(D.downloads), dv = arr(D.devices), pf = arr(D.prefetch), rg = arr(D.registry), ev = arr(D.events);
+  const host = u => { const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(u || ''); return m ? m[1] : u || ''; };
+  const firstTime = t => { let m = null; for (const x of arr(t)) if (typeof x === 'number' && (m == null || x > m)) m = x; return m; };
+
+  return {
+    executables: {
+      id: 'executables', css: 'k-files', title: 'Executables', noun: ['executable', 'executables'], sources: ['Files', 'Artifacts'], n: rows.length, tier: i => tierOf(rows[i][F.tier]), path: full,
+      placeholder: 'Name, path, publisher or hash', blank: ['No executables in this report', 'The file scan was turned off or found nothing to list.'],
+      sorts: [['lastRun', 'Last run', col('lastRun')], ['size', 'Size', col('size')], ['score', 'Score', col('score')], ['created', 'Created', col('created')], ['modified', 'Modified', col('modified')]],
+      filters: [
+        ['ext', 'Type', uniq(rows.length, col('ext')), (i, v) => rows[i][F.ext] === v],
+        ['sig', 'Signature', () => [['signed', 'Signed'], ['unsigned', 'Unsigned'], ['bad', 'Invalid or untrusted'], ['none', 'Not checked']], (i, v) => sigGroup(i) === v],
+        ['disk', 'File', () => [['yes', 'On disk'], ['no', 'Missing']], (i, v) => (rows[i][F.exists] !== false) === (v === 'yes')],
+        ['run', 'Last run', () => [['yes', 'Has a record'], ['no', 'No record']], (i, v) => (rows[i][F.lastRun] != null) === (v === 'yes')]],
+      match(re, q) {
+        if (/[\\/]/.test(q)) return i => re.test(full(i));
+        const dm = dirs.map(d => re.test(d)), pm = pubs.map(d => re.test(d)), ks = ['name', 'company', 'product', 'description', 'original', 'sha256', 'zone'].map(k => F[k]).filter(k => k != null);
+        return i => { const r = rows[i]; if (dm[r[F.dir]] || pm[r[F.pub]]) return true; for (const k of ks) if (r[k] != null && re.test(r[k])) return true; return false; };
+      },
+      head: [['', 'Group'], ['name', 'Name and folder'], ['c-why', 'Main finding'], ['c-sig', 'Signature'], ['lastRun', 'Last run'], ['size', 'Size', 'r']],
+      cells(b, i) {
+        const r = rows[i], gone = r[F.exists] === false, nm = show(h('span', 'ell'), r[F.name], 300);
+        const sub = show(h('small', 'ell'), dir(i) || 'Folder unknown', 400); if (gone) sub.prepend(h('span', 'missing', 'Not on disk. '));
+        b.append(tierCell(this.tier(i)), cell('main c-name', nm, sub), whyCell(r[F.findings]), two2('c-sig', SIGS[r[F.sig]] || SIGS[0], pub(i)), timeCell(r[F.lastRun], r[F.lastRunSource], 'No record'), cell('c-size r num', gone ? '' : size(r[F.size])));
+      },
+      detail(d, i) {
+        const g = c => rows[i][F[c]], p = full(i), hash = g('sha256'), gone = g('exists') === false, run = g('lastRun');
+        d.append(h('div', 'actions', copyBtn('Copy path', p, 'Path'), hash ? copyBtn('Copy SHA-256', hash, 'SHA-256') : null),
+          h('div', null, findSection(g('findings'), this.tier(i), g('score')), evidenceSection(g('evidence'))),
+          h('div', null,
+            sect('Last run', kv([['Time', time(run, true, 'No record')], ['Source', run != null ? g('lastRunSource') || 'Unknown' : null], ['Run count', g('runs') > 0 ? NF.format(g('runs')) : 'Not recorded']]),
+              run == null ? h('p', 'dim', 'Nothing that proves execution mentions this file. It may still have run: Windows keeps only part of this history.') : null),
+            sect('Where it was found', kv([['Path', p], ['On disk', gone ? 'No. Windows records mention it, but the file is gone.' : 'Yes'], ['Size', gone ? null : size(g('size')) + (g('size') >= 1024 ? ' (' + NF.format(g('size')) + ' bytes)' : '')], ['Hidden', g('hidden') ? 'Yes' : null], ['Created', g('created') != null ? time(g('created'), true) : null], ['Modified', g('modified') != null ? time(g('modified'), true) : null], ['Downloaded from', g('zone')]])),
+            sect('Identity', kv([['SHA-256', hash ? val(hash, 'mono') : gone ? 'Not available, the file is gone' : 'Not calculated in this scan'], ['Signature', gone && !g('sig') ? 'Not available, the file is gone' : SIGS[g('sig')] || SIGS[0]], ['Signer', pub(i)]]), h('p', 'dim', gone ? '' : SIG_TEXT[g('sig')] || '')),
+            [g('company'), g('product'), g('description'), g('original'), g('version')].some(x => x) ? sect('Version information', kv([['Company', g('company')], ['Product', g('product')], ['Description', g('description')], ['Original name', g('original')], ['Version', g('version')]]), h('p', 'dim', 'Written by whoever built the file. Anyone can put any text here.')) : null));
+      },
+      csv: [['Tier', i => TIERS[tierOf(rows[i][F.tier])]], ['Score', col('score')], ['Name', col('name')], ['Path', full], ['On disk', i => rows[i][F.exists] === false ? 'No' : 'Yes'], ['Last run', i => rows[i][F.lastRun] == null ? 'No record' : csvTime(rows[i][F.lastRun])], ['Last run source', col('lastRunSource')], ['Runs', col('runs')], ['Size', col('size')], ['Signature', i => SIGS[rows[i][F.sig]] || SIGS[0]], ['Signer', pub], ['SHA-256', col('sha256')], ['Created', i => csvTime(rows[i][F.created])], ['Modified', i => csvTime(rows[i][F.modified])], ['Company', col('company')], ['Product', col('product')], ['Description', col('description')], ['Original name', col('original')], ['Version', col('version')], ['Downloaded from', col('zone')], ['Hidden', i => rows[i][F.hidden] ? 'Yes' : 'No'], ['Findings', i => csvFindings(rows[i][F.findings])], ['Evidence', i => arr(rows[i][F.evidence]).map(e => [e[0], kindText(e[1]), csvTime(e[2]), e[3], e[4]].filter(x => x).join(', ')).join(' | ')]],
+      name: col('name'), why: i => rows[i][F.findings], score: col('score')
+    },
+    downloads: objSet('downloads', dl, {
+      css: 'k-downloads', title: 'Downloads', noun: ['download', 'downloads'], sources: ['Browsers'], placeholder: 'File, address or browser', blank: ['No downloads found', 'No browser on this PC has download history. History that was cleared or made in a private window cannot be seen here.'],
+      name: i => baseName(dl[i].target || dl[i].url || 'Unnamed download'), why: i => dl[i].findings, score: i => dl[i].score, path: i => dl[i].target || '',
+      sorts: [['time', 'Time', field(dl, 'time')], ['size', 'Size', field(dl, 'bytes')], ['score', 'Score', field(dl, 'score')]],
+      filters: [['browser', 'Browser', uniq(dl.length, field(dl, 'browser')), (i, v) => dl[i].browser === v], ['user', 'User', uniq(dl.length, field(dl, 'user')), (i, v) => dl[i].user === v], ['state', 'State', uniq(dl.length, field(dl, 'state')), (i, v) => dl[i].state === v]],
+      match: textMatch(dl, ['target', 'url', 'referrer', 'tab', 'chain', 'browser', 'profile', 'user']),
+      head: [['', 'Group'], ['name', 'File and folder'], ['c-from', 'Address'], ['c-why', 'Main finding'], ['time', 'Time'], ['size', 'Size', 'r']],
+      cells(b, i) { const o = dl[i], t = String(o.target || ''); b.append(tierCell(this.tier(i)), two2('main c-name', this.name(i), t.slice(0, Math.max(0, t.length - baseName(t).length - 1)) || 'Folder unknown'), two2('c-from', host(o.url) || 'Unknown', [o.browser, o.profile].filter(x => x).join(', ')), whyCell(o.findings), timeCell(o.time, o.state), cell('c-size r num', size(o.bytes))); },
+      detail(d, i) {
+        const o = dl[i], url = (l, u) => u ? [l, h('span', null, val(u), copyBtn('Copy', u, l))] : [l, null];
+        d.append(pathActions(o.target), h('div', null, findSection(o.findings, this.tier(i), o.score), sect('Addresses', h('p', 'scoreline', 'Shown as text on purpose. Do not open an address you do not know.'), kv([url('Download address', o.url), url('Came from', o.referrer), url('Page in the tab', o.tab)]), arr(o.chain).length ? h('div', null, h('p', 'dim', 'Redirects, first to last'), kv(o.chain.map((u, k) => url(String(k + 1), u)))) : null)),
+          h('div', null, sect('Download', kv([['Time', time(o.time, true)], ['Saved as', o.target], ['Size', size(o.bytes)], ['State', o.state], ['Browser', o.browser], ['Profile', o.profile], ['Windows user', o.user]]))));
+      },
+      csv: [['Tier', i => TIERS[tierOf(dl[i].tier)]], ['Score', field(dl, 'score')], ['Saved as', field(dl, 'target')], ['Address', field(dl, 'url')], ['Came from', field(dl, 'referrer')], ['Tab', field(dl, 'tab')], ['Redirects', i => arr(dl[i].chain).join(' | ')], ['Time', i => csvTime(dl[i].time)], ['Bytes', field(dl, 'bytes')], ['State', field(dl, 'state')], ['Browser', field(dl, 'browser')], ['Profile', field(dl, 'profile')], ['User', field(dl, 'user')], ['Findings', i => csvFindings(dl[i].findings)]]
+    }),
+    prefetch: objSet('prefetch', pf, {
+      css: 'k-prefetch', title: 'Prefetch', noun: ['program', 'programs'], sources: ['Artifacts'], placeholder: 'Program or path', blank: ['No prefetch entries', 'Windows keeps these files when it speeds up program starts. The list is empty when that feature is off, was cleared, or could not be read.'],
+      info: 'Windows writes a prefetch file when a program starts, so each entry proves that the program ran. Up to eight start times are kept.',
+      name: field(pf, 'name'), sorts: [['time', 'Last run', i => firstTime(pf[i].times)], ['runs', 'Runs', field(pf, 'runs')]], filters: [], match: textMatch(pf, ['name', 'path', 'file', 'detail', 'tierFrom']),
+      head: [['', 'Group'], ['name', 'Program and path'], ['c-src', 'Prefetch file'], ['runs', 'Runs', 'r'], ['time', 'Last run']],
+      cells(b, i) { const o = pf[i]; b.append(tierCell(this.tier(i)), two2('main c-name', o.name, o.path || 'Path not resolved'), two2('c-src', o.file, null), cell('c-runs r num', o.runs == null ? '' : NF.format(o.runs)), timeCell(firstTime(o.times), null, 'No record')); },
+      detail(d, i) { const o = pf[i], ul = h('ul'); arr(o.times).forEach(t => ul.append(h('li', null, time(t, true)))); d.append(pathActions(o.path), h('div', null, fromSection(o), sect('Recorded starts', ul.childNodes.length ? ul : h('p', 'dim', 'The file holds no start times.'))), h('div', null, sect('Entry', kv([['Program', o.name], ['Path', o.path || 'Not resolved to a drive on this PC'], ['Run count', o.runs == null ? 'Unknown' : NF.format(o.runs)], ['Prefetch file', o.file], ['Note', rowNote(o)]])))); },
+      csv: [['Tier', i => TIERS[tierOf(pf[i].tier)]], ['Program', field(pf, 'name')], ['Path', field(pf, 'path')], ['Runs', field(pf, 'runs')], ['Last run', i => csvTime(firstTime(pf[i].times)) || 'No record'], ['All starts', i => arr(pf[i].times).map(csvTime).join(' | ')], ['Prefetch file', field(pf, 'file')], ['Note', field(pf, 'detail')], ['Reason for tier', field(pf, 'tierFrom')]]
+    }),
+    registry: objSet('registry', rg, {
+      css: 'k-registry', title: 'Registry', noun: ['entry', 'entries'], sources: ['Artifacts'], placeholder: 'Path, value or key', blank: ['No registry entries', 'No program history was found in the registry, or it could not be read.'],
+      info: 'Some of these records prove that a program ran, others only that Windows saw the file. The Shows column tells them apart.',
+      name: i => baseName(rg[i].path || rg[i].decoded || rg[i].raw || 'Unnamed entry'), sorts: [['time', 'Time', field(rg, 'time')], ['runs', 'Runs', field(rg, 'runs')]],
+      filters: [['source', 'Source', uniq(rg.length, field(rg, 'source')), (i, v) => rg[i].source === v], ['user', 'User', uniq(rg.length, field(rg, 'user')), (i, v) => rg[i].user === v], ['kind', 'Shows', () => [['1', 'Ran'], ['0', 'Anything else']], (i, v) => (rg[i].kind === 1) === (v === '1')]],
+      match: textMatch(rg, ['path', 'decoded', 'raw', 'location', 'source', 'user', 'detail', 'tierFrom']),
+      head: [['', 'Group'], ['name', 'Program and path'], ['c-src', 'Source'], ['c-why', 'Shows'], ['time', 'Time']],
+      cells(b, i) { const o = rg[i]; b.append(tierCell(this.tier(i)), two2('main c-name', this.name(i), o.path || o.decoded || o.raw), two2('c-src', o.source, o.user), two2('c-why', kindText(o.kind), o.runs > 0 ? plural(o.runs, 'run', 'runs') : null), timeCell(o.time, null, 'No time')); },
+      detail(d, i) { const o = rg[i]; d.append(pathActions(o.path, [copyBtn('Copy raw value', o.raw == null ? '' : o.raw, 'Raw value')]), h('div', null, fromSection(o), sect('Record', kv([['Source', o.source], ['Key', o.location], ['Value as stored', o.raw], ['Decoded', o.decoded], ['Path', o.path || 'Not resolved']]))), h('div', null, sect('Meaning', kv([['Shows', kindText(o.kind)], ['Time', time(o.time, true, 'No time stored')], ['Run count', o.runs == null ? null : NF.format(o.runs)], ['User', o.user], ['Note', rowNote(o)]])))); },
+      csv: [['Tier', i => TIERS[tierOf(rg[i].tier)]], ['Source', field(rg, 'source')], ['Path', field(rg, 'path')], ['Decoded', field(rg, 'decoded')], ['Value as stored', field(rg, 'raw')], ['Key', field(rg, 'location')], ['Shows', i => kindText(rg[i].kind)], ['Time', i => csvTime(rg[i].time)], ['Runs', field(rg, 'runs')], ['User', field(rg, 'user')], ['Note', field(rg, 'detail')], ['Reason for tier', field(rg, 'tierFrom')]]
+    }),
+    events: objSet('events', ev, {
+      css: 'k-events', title: 'Events', noun: ['event', 'events'], sources: ['Events', 'Network'], tables: 'activity', placeholder: 'Path, source or text', blank: ['No events to show', 'The Windows event logs held nothing relevant, or could not be read. Program start logging is off by default in Windows.'],
+      name: i => baseName(ev[i].path || ev[i].detail || ev[i].source || 'Event'), why: i => ev[i].findings, sorts: [['time', 'Time', field(ev, 'time')]],
+      filters: [['source', 'Source', uniq(ev.length, field(ev, 'source')), (i, v) => ev[i].source === v], ['user', 'User', uniq(ev.length, field(ev, 'user')), (i, v) => ev[i].user === v]],
+      match: textMatch(ev, ['path', 'source', 'detail', 'user', 'tierFrom']),
+      head: [['', 'Group'], ['name', 'Program or event'], ['c-why', 'Detail'], ['c-src', 'Source'], ['time', 'Time']],
+      cells(b, i) { const o = ev[i]; b.append(tierCell(this.tier(i)), two2('main c-name', this.name(i), o.path || 'No file path in this event'), two2('c-why', kindText(o.kind), o.detail), two2('c-src', o.source, o.user), timeCell(o.time, null, 'No time')); },
+      detail(d, i) { const o = ev[i]; d.append(pathActions(o.path), h('div', null, findSection(o.findings, this.tier(i), null, o.tierFrom)), h('div', null, sect('Event', kv([['Time', time(o.time, true, 'No time')], ['Source', o.source], ['Shows', kindText(o.kind)], ['Path', o.path], ['User', o.user], ['Detail', o.detail]])))); },
+      csv: [['Tier', i => TIERS[tierOf(ev[i].tier)]], ['Time', i => csvTime(ev[i].time)], ['Source', field(ev, 'source')], ['Shows', i => kindText(ev[i].kind)], ['Path', field(ev, 'path')], ['User', field(ev, 'user')], ['Detail', field(ev, 'detail')], ['Findings', i => csvFindings(ev[i].findings)], ['Reason for tier', field(ev, 'tierFrom')]]
+    }),
+    devices: objSet('devices', dv, {
+      css: 'k-devices', title: 'PCIe and devices', noun: ['device', 'devices'], sources: ['Devices'], tables: 'hardware', placeholder: 'Name, ID or vendor', blank: ['No devices in this report', 'The device check did not return anything.'],
+      info: 'This check finds default and carelessly cloned DMA firmware. It cannot rule out a careful full clone: Windows does not let a script read a device directly. \u201cClean\u201d here means nothing notable was found, not that a device is genuine.',
+      name: i => dv[i].name || dv[i].id || 'Unnamed device', why: i => dv[i].findings, score: i => dv[i].score, sorts: [['seen', 'Last seen', field(dv, 'lastSeen')], ['score', 'Score', field(dv, 'score')]],
+      filters: [['bus', 'Bus', uniq(dv.length, field(dv, 'bus')), (i, v) => dv[i].bus === v], ['class', 'Class', uniq(dv.length, field(dv, 'class')), (i, v) => dv[i].class === v], ['here', 'Connected', () => [['yes', 'Now'], ['no', 'Earlier']], (i, v) => (dv[i].present === true) === (v === 'yes')]],
+      match: textMatch(dv, ['name', 'id', 'vendor', 'class', 'driver', 'bus', 'props']),
+      head: [['', 'Group'], ['name', 'Device and ID'], ['c-why', 'Main finding'], ['c-vendor', 'Vendor'], ['c-bus', 'Bus'], ['seen', 'Last seen']],
+      cells(b, i) { const o = dv[i]; b.append(tierCell(this.tier(i)), two2('main c-name', this.name(i), o.id), whyCell(o.findings), two2('c-vendor', o.vendor || 'Unknown', o.class), two2('c-bus', o.bus, o.present ? 'Connected' : 'Not connected'), (() => { const c = o.present && o.lastSeen == null ? timeCell(null, null, 'Connected now') : timeCell(o.lastSeen); c.classList.replace('c-time', 'c-seen'); return c; })()); },
+      detail(d, i) { const o = dv[i]; d.append(h('div', 'actions', copyBtn('Copy device ID', o.id || '', 'Device ID')), h('div', null, findSection(o.findings, this.tier(i), o.score)), h('div', null, sect('Device', kv([['Name', o.name], ['Device ID', o.id], ['Bus', o.bus], ['Class', o.class], ['Vendor', o.vendor], ['Status', o.status], ['Connected', o.present ? 'Yes' : 'No'], ['Driver', o.driver || 'None'], ['Last seen', time(o.lastSeen, true)]])), arr(o.props).length ? sect('Properties read by Windows', kv(o.props.map(p => [String(p[0]), p[1]]))) : null)); },
+      csv: [['Tier', i => TIERS[tierOf(dv[i].tier)]], ['Score', field(dv, 'score')], ['Name', field(dv, 'name')], ['Device ID', field(dv, 'id')], ['Bus', field(dv, 'bus')], ['Class', field(dv, 'class')], ['Vendor', field(dv, 'vendor')], ['Status', field(dv, 'status')], ['Connected', i => dv[i].present ? 'Yes' : 'No'], ['Driver', field(dv, 'driver')], ['Last seen', i => csvTime(dv[i].lastSeen)], ['Findings', i => csvFindings(dv[i].findings)], ['Properties', i => arr(dv[i].props).map(p => p[0] + ': ' + p[1]).join(' | ')]]
+    })
+  };
+}
+
+/* ---------- the result: one answer for the page and for print ---------- */
+let factSet, found = [];
+const IMPORTANT = { Files: 'program files on the disks', Artifacts: 'traces of programs that were run', Events: 'Windows event logs', Browsers: 'browser downloads', System: 'security settings and firmware', Devices: 'connected hardware' };
+const ADMIN = 'anything that needs administrator rights';
+function makeFacts() {
+  const fs = arr(D.facts).filter(f => f), sums = fs.map(f => scoreOf(f.findings));
+  return { id: 'system', noun: ['system setting', 'system settings'], list: fs, n: fs.length, at: i => fs[i], tier: i => fs[i].tier >= 0 && fs[i].tier <= 4 ? tierOf(fs[i].tier) : sums[i].tier, score: i => typeof fs[i].score === 'number' ? fs[i].score : sums[i].score, why: i => fs[i].findings, name: i => String(fs[i].name) + (fs[i].value == null || fs[i].value === '' ? '' : ': ' + fs[i].value) };
+}
+// Everything that counts for the result. A row that only has the tier of its file is left out, because the file is listed.
+function collect() {
+  const kinds = [[sets.executables, 'Executable'], [sets.downloads, 'Download'], [sets.devices, 'Device'], [sets.prefetch, 'Prefetch entry'], [sets.registry, 'Registry entry'], [sets.events, 'Event'], [factSet, 'System setting']];
+  return kinds.map(([s, kind]) => {
+    const row = /^(prefetch|registry|events)$/.test(s.id), all = []; for (let i = 0; i < s.n; i++) { if (!s.tier(i)) continue; const o = row ? s.at(i) : null; if (!row || (!o.tierFrom && (o.tierFrom === null || arr(o.findings).length))) all.push(i); }
+    return { s, kind, all, note: i => row ? s.at(i).detail : null, why: i => row ? s.at(i).findings : s.why(i), score: i => row ? scoreOf(s.at(i).findings).score : Number(s.score(i)) || 0 };
+  });
+}
+function result() {
+  const v = D.meta.verdict, has = v && typeof v === 'object'; let nc = has ? v.notChecked : ['the result (this report does not hold one)'], t = has ? tierOf(v.tier) : 0, headline = has ? v.headline : null;
+  if (!Array.isArray(nc)) { nc = Object.keys(IMPORTANT).filter(k => { const c = arr(D.collectors).find(x => x.name === k); return !c || (c.status !== 'ok' && c.status !== 'partial'); }).map(k => IMPORTANT[k]); if (D.meta.admin === false) nc.push(ADMIN); }
+  let top = 0; for (const f of found) for (const i of f.all) top = Math.max(top, f.s.tier(i)); if (top > t) { t = top; headline = null; }
+  const open = nc.length > 0, hide = open && t === 0;
+  return { t, nc, open, reasons: has ? arr(v.reasons) : [], word: hide ? 'Incomplete' : TIERS[t] + (open ? ', incomplete' : ''), mark: hide ? 's-unknown' : t, color: hide ? 'unknown' : 't' + t, headline: headline || (hide ? 'Nothing suspicious was found, but the check is incomplete' : TIER_TEXT[t]) };
+}
+// What was not checked and is not named by a failed check or a reason already on the page.
+const otherGaps = (R, bad) => R.reasons.some(x => /^not checked/i.test(x)) ? [] : R.nc.filter(x => { const n = String(x).split(' (')[0]; return !(D.meta.admin === false && n === ADMIN) && !bad.some(c => own(IMPORTANT, c.name) === n); });
+const noItems = R => R.t >= 2 ? ['No single item to show', 'The result is ' + R.word + ' for a reason that is not an item in this report.'] : R.open ? ['No item that was checked scored Medium or higher', 'Parts of this scan did not run, so there may be more to find.'] : ['Nothing scored Medium or higher', 'Items with minor signals are in the Low group of each list.'];
+
+/* ---------- list view: search, filters, sorting, groups ---------- */
+class ListView {
+  constructor(ds, panel) {
+    this.ds = ds; this.q = ''; this.tiers = new Set(); this.sel = {}; this.sort = ''; this.desc = true; this.grouped = true; this.shown = [];
+    const bar = h('div', 'bar'), sticky = h('div', 'sticky'), head = h('div', 'head', h('div', 'blur', h('i')), bar, sticky), before = h('div', 'before'), list = h('div', 'list'), after = h('div', 'after'), sc = h('div', 'scroll');
+    sticky.hidden = true; list.setAttribute('role', 'list'); list.setAttribute('aria-label', ds.title);
+    panel.classList.add('glass', ds.css); panel.dataset.lens = ''; sc.append(head, before, list, after); panel.append(sc);
+    this.count = h('span', 'count num'); this.count.setAttribute('role', 'status');
+    this.input = h('input'); this.input.type = 'search'; this.input.placeholder = ds.placeholder; this.input.setAttribute('aria-label', 'Search ' + ds.title.toLowerCase()); this.input.autocomplete = 'off'; this.input.spellcheck = false;
+    let t; this.input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { this.q = this.input.value.trim(); this.apply(true); }, ds.n > 50000 ? 180 : 60); });
+    const csv = () => { const b = button('', () => exportCsv(ds, this.flat()), 'btn csv'); b.append(icon('save'), 'Export CSV'); b.title = 'Saves every row that matches the current search and filters, in the current order'; return b; };
+    this.filterBtn = button('', () => { const on = bar.classList.toggle('expand'); this.filterBtn.setAttribute('aria-expanded', String(on)); }, 'btn filterbtn'); this.filterBtn.append(icon('filter'), 'Filters'); this.filterBtn.setAttribute('aria-expanded', 'false');
+    this.chips = h('div', 'chips'); this.chips.setAttribute('role', 'group'); this.chips.setAttribute('aria-label', 'Show only these groups');
+    this.chipEls = [4, 3, 2, 1, 0].map(k => { const n = h('span', 'num'), b = button('', () => { this.tiers.has(k) ? this.tiers.delete(k) : this.tiers.add(k); this.apply(true); }, 'chip'); b.append(mark(k), TIERS[k], n); this.chips.append(b); return [k, b, n]; });
+    const bar2 = h('div', 'bar2', this.chips); this.picks = {};
+    for (const [id, label, opts, test] of ds.filters) {
+      const o = opts(); if (!o.length || (o.length < 2 && ds.n > 0 && typeof o[0][1] === 'string' && / \(/.test(o[0][1]))) continue;
+      this.picks[id] = this.pick(label, [['', 'Any'], ...o], v => { this.sel[id] = v; this.apply(true); }); this.picks[id].test = test; bar2.append(this.picks[id].el);
+    }
+    const orders = [['', 'Name, A to Z'], ['name', 'Name, Z to A'], ...ds.sorts.flatMap(s => { const num = /Size|Score|Runs/.test(s[1]); return [[s[0] + ':d', s[1] + (num ? ', high to low' : ', newest first')], [s[0] + ':a', s[1] + (num ? ', low to high' : ', oldest first')]]; })];
+    this.sortPick = this.pick('Sort', [], v => this.setSort(v.slice(2), v[0] === 'g')); this.sortPick.el.classList.add('sort');
+    for (const [p, label] of [['g:', 'Most suspicious first, then by'], ['a:', 'All groups mixed, by']]) { const g = h('optgroup'); g.label = label; for (const [v, t] of orders) { const o = h('option', null, t); o.value = p + v; g.append(o); } this.sortPick.s.append(g); }
+    this.reset = button('Clear filters', () => { this.clear(); this.apply(true); }, 'btn small'); this.reset.hidden = true;
+    const csv2 = csv(); csv2.classList.replace('csv', 'phonecsv'); 
+    bar2.append(this.reset, csv2);
+    const wide = matchMedia('(min-width: 861px)'), placeSort = () => { if (wide.matches) this.search.after(this.sortPick.el); else bar2.insertBefore(this.sortPick.el, this.reset); }; wide.addEventListener('change', placeSort);
+    this.heads = h('div', 'colhead');
+    for (const [k, label, al] of ds.head) {
+      const sortable = k === 'name' || ds.sorts.some(s => s[0] === k); let e;
+      if (sortable) { e = button(label, () => this.headSort(k), (al || '') + (k === 'size' ? ' c-size' : k === 'seen' ? ' c-seen' : '')); e.dataset.k = k; e.title = 'Sort by ' + label.toLowerCase(); } else e = h('span', k + ' ' + (al || ''), label);
+      this.heads.append(e);
+    }
+    bar.append(h('div', 'bar1', h('div', 'ttl', h('h2', null, ds.title), this.count), this.search = h('div', 'search', icon('search'), this.input), this.filterBtn, csv()), bar2, this.heads); placeSort();
+    for (const c of badCollectors(ds.sources)) before.append(note('t2', collectorName(c.name) + (c.status === 'failed' ? ': the check failed. ' : c.status === 'skipped' ? ': the check was skipped. ' : ': the check is incomplete. ') + 'This list may be missing items.', arr(c.errors).slice(0, 2).concat(arr(c.errors).length > 2 ? ['All ' + c.errors.length + ' problems are listed in Scan details.'] : [])));
+    if (ds.info) before.append(note('s-info', ds.info));
+    const tables = arr(D.tables).filter(x => ds.tables && x.tab === ds.tables), jump = h('div', 'jump');
+    for (const x of tables) { const s = tableSection(x, false); after.append(s); jump.append(button(plain(x.title || 'Table').slice(0, 60) + ' (' + NF.format(arr(x.rows).length) + ')', () => { s.open = true; s.scrollIntoView({ block: 'start' }); s.firstChild.focus({ preventScroll: true }); }, 'btn small')); }
+    if (tables.length) before.append(h('div', 'jump', h('span', 'dim', 'Also on this page'), ...jump.childNodes));
+    this.after = after; this.emptyEl = h('div', 'empty'); this.emptyEl.hidden = true; before.append(this.emptyEl);
+    this.v = new VList(sc, list, head, sticky, ds); this.apply();
+  }
+  pick(label, opts, fn) { const s = h('select'); for (const [v, t] of opts) { const o = h('option', null, t); o.value = v; s.append(o); } s.addEventListener('change', () => fn(s.value)); return { el: h('label', 'pick', label, s), s }; }
+  headSort(k) {
+    const v = k === 'name' ? (this.sort === '' ? 'name' : '') : this.sort === k ? k + (this.desc ? ':a' : ':d') : k + ':d';
+    this.setSort(v, this.grouped);
+  }
+  setSort(v, grouped) { const [s, d] = v.split(':'); this.grouped = grouped; this.sortPick.s.value = (grouped ? 'g:' : 'a:') + v; this.sort = s; this.desc = d !== 'a'; this.apply(true); }
+  clear() { this.q = this.input.value = ''; this.tiers.clear(); this.sel = {}; for (const k in this.picks) this.picks[k].s.value = ''; }
+  flat() { let out = []; for (const g of this.v.groups) out = out.concat(g.idx); return out; }
+  apply(top) {
+    const ds = this.ds, n = ds.n, by = [[], [], [], [], []], cnt = [0, 0, 0, 0, 0];
+    const m = this.q ? ds.match(new RegExp(this.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), this.q) : null, tests = Object.keys(this.picks).filter(k => this.sel[k]).map(k => [this.picks[k].test, this.sel[k]]);
+    outer: for (let i = 0; i < n; i++) {
+      for (const t of tests) if (!t[0](i, t[1])) continue outer;
+      if (m && !m(i)) continue;
+      const t = ds.tier(i); cnt[t]++; if (!this.tiers.size || this.tiers.has(t)) by[t].push(i);
+    }
+    let groups;
+    if (this.grouped) groups = [4, 3, 2, 1, 0].filter(t => by[t].length).map(t => ({ key: t, tier: t, label: TIERS[t], text: TIER_TEXT[t], idx: by[t] }));
+    else { const all = by[4].concat(by[3], by[2], by[1], by[0]); groups = all.length ? [{ key: 'all', label: 'All groups together', text: 'Not in order of suspicion', idx: all }] : []; }
+    const sd = ds.sorts.find(s => s[0] === this.sort);
+    for (const g of groups) {
+      if (sd) { const f = sd[2], s = this.desc ? -1 : 1; g.idx.sort((a, b) => { const x = f(a), y = f(b); if (x == null || y == null) return x == null && y == null ? a - b : x == null ? 1 : -1; return x === y ? a - b : x < y ? -s : s; }); }
+      else if (this.sort === 'name' || !this.grouped) {
+        const rank = this.rank || (this.rank = this.ranks()); g.idx.sort((a, b) => rank[a] - rank[b]); if (this.sort === 'name') g.idx.reverse();
+      }
+    }
+    for (const [k, b, c] of this.chipEls) { b.setAttribute('aria-pressed', String(this.tiers.has(k))); c.textContent = NF.format(cnt[k]); b.setAttribute('aria-label', TIERS[k] + ', ' + NF.format(cnt[k])); }
+    for (const k in this.picks) this.picks[k].el.classList.toggle('on', !!this.sel[k]);
+    for (const b of this.heads.querySelectorAll('button')) { const on = b.dataset.k === (this.sort || 'name'); b.classList.toggle('on', on); const a = b.querySelector('.arrow'); if (a) a.remove(); if (on) { const up = this.sort === '' || (this.sort !== 'name' && !this.desc); b.append(h('span', 'arrow' + (up ? '' : ' d'))); } }
+    const shown = groups.reduce((s, g) => s + g.idx.length, 0), filtered = !!(this.q || this.tiers.size || tests.length);
+    this.reset.hidden = !filtered; const active = tests.length + this.tiers.size; this.filterBtn.lastChild.textContent = active ? 'Filters ' + active : 'Filters';
+    this.count.textContent = filtered ? NF.format(shown) + ' of ' + NF.format(n) : NF.format(n);
+    this.emptyEl.hidden = shown > 0;
+    if (!shown) {
+      this.emptyEl.textContent = '';
+      if (n) this.emptyEl.append(h('h3', null, 'Nothing matches'), h('p', null, 'No ' + ds.noun[1] + ' fit the current search and filters.'), button('Clear filters', () => { this.clear(); this.apply(true); this.input.focus(); }));
+      else this.emptyEl.append(h('h3', null, ds.blank[0]), h('p', null, ds.blank[1]));
+    }
+    this.v.setGroups(groups); if (top && this.v.sc.scrollTop > 0) { this.v.sc.scrollTop = 0; this.v.sync(); this.v.render(); }
+  }
+  // Rows arrive sorted by tier then name, so this merges sorted runs.
+  ranks() { const n = this.ds.n, key = new Array(n), o = new Array(n), r = new Uint32Array(n); for (let i = 0; i < n; i++) { key[i] = String(this.ds.name(i)).toUpperCase(); o[i] = i; } o.sort((a, b) => key[a] < key[b] ? -1 : key[a] > key[b] ? 1 : a - b); for (let i = 0; i < n; i++) r[o[i]] = i; return r; }
+  reveal(i) { if (!this.v.groups.some(g => g.idx.includes(i))) { this.clear(); this.apply(); } this.v.resize(); this.v.reveal(i); }
+  only(t) { this.clear(); this.tiers.add(t); this.apply(true); }
+}
+
+/* ---------- other pages ---------- */
+const COLL = { Files: 'Files', Artifacts: 'Prefetch and registry', Events: 'Event logs', Browsers: 'Browser history', System: 'System settings', Devices: 'Devices', Network: 'Network', Games: 'Game accounts' };
+const brief = s => { s = plain(s); return s.length > 80 ? s.slice(0, 80) + '\u2026' : s; };
+const collectorName = n => own(COLL, n) || brief(n);
+const badCollectors = names => arr(D.collectors).filter(c => c.status !== 'ok' && (!names || names.includes(c.name)));
+function note(m, text, list) { const b = h('div', null, h('span', null, text)); if (list && list.length) { const u = h('ul'); list.forEach(x => u.append(val(x, 'dim', 'li'))); b.append(u); } return h('div', 'note', mark(m), b); }
+function section(title, extra, open, ...kids) { const s = h('summary', null, h('span', 'chev'), show(h('h3'), title, 120), extra ? h('span', 'dim', extra) : null), d = h('details', 'sec', s, h('div', 'in', ...kids)); d.open = open; return d; }
+function tableSection(t, open) {
+  const rs = arr(t.rows), cs = arr(t.columns);
+  return section(t.title || 'Table', plural(rs.length, 'row', 'rows'), open, t.note ? val(t.note, null, 'p') : null, rs.length ? dataTable(cs, rs, r => { const tr = h('tr'); for (let i = 0; i < Math.max(cs.length, arr(r).length); i++) tr.append(h('td', null, val(arr(r)[i]))); return tr; }) : h('p', 'dim', 'Nothing found.'));
+}
+const stateOf = s => own(STATES, s) || STATES.unknown;
+// A setting that counts for the result has the mark of its tier, so a Medium one never looks Confirmed.
+const factMark = (f, i, label) => { const t = factSet.tier(i), s = stateOf(f.state); return mark(t || s[1], label ? s[0] + (t ? ', ' + TIERS[t] : '') : null); };
+function overview(panel, sets) {
+  const m = D.meta, R = result(), g = h('div', 'over'), sc = h('div', 'scroll', g); panel.append(sc);
+  const hero = h('section', 'glass card hero'), em = h('div', 'emblem', mark(R.mark)); hero.style.setProperty('--tc', 'var(--' + R.color + ')'); hero.dataset.lens = '';
+  const ul = h('ul'); R.reasons.forEach(r => ul.append(val(r, null, 'li')));
+  hero.append(em, h('div', null, h('p', 'lvl', 'Result: ' + R.word), val(R.headline, null, 'h2')), ul, h('p', 'care', CARE)); g.append(hero);
+
+  const tb = h('tbody'), cats = [['executables', 'files', 'Executables'], ['downloads', 'downloads', 'Downloads'], ['devices', 'devices', 'Devices']];
+  const num = cats.map(([id, k]) => { const c = arr((D.counts || {})[k]); if (c.length === 5) return c; const o = [0, 0, 0, 0, 0], s = sets[id]; for (let i = 0; i < s.n; i++) o[s.tier(i)]++; return o; });
+  for (const k of [4, 3, 2, 1, 0]) {
+    const th = h('th', null, h('div', null, mark(k), TIERS[k])); th.scope = 'row'; const tr = h('tr', null, th);
+    cats.forEach(([id, , label], c) => { const x = Number(num[c][k]) || 0; if (x) { const b = button(NF.format(x), () => { go(id); views[id].only(k); }, ''); b.setAttribute('aria-label', x + ' ' + label.toLowerCase() + ', ' + TIERS[k] + '. Show them'); tr.append(h('td', null, b)); } else tr.append(h('td', null, h('span', null, '0'))); });
+    tb.append(tr);
+  }
+  const hr = h('tr', null, h('td')); cats.forEach(c => { const x = h('th', null, c[2]); x.scope = 'col'; hr.append(x); });
+  const counts = h('section', 'glass card counts', h('h3', null, 'What was found'), h('p', 'sub', 'Select a number to see those items.'), h('table', 'matrix', h('thead', null, hr), tb)); const also = found.filter(f => f.all.length && !cats.some(c => c[0] === f.s.id));
+  if (also.length) { const p = h('p', 'also', 'Also with findings of their own: '); also.forEach((f, k) => { if (k) p.append(k === also.length - 1 ? ' and ' : ', '); p.append(button(plural(f.all.length, f.s.noun[0], f.s.noun[1]), () => go(f.s.id, f.all.reduce((a, b) => f.s.tier(b) > f.s.tier(a) ? b : a)), 'link')); }); p.append('.'); counts.append(p); }
+  counts.dataset.lens = ''; g.append(counts);
+
+  // A skipped optional check is a choice, not a gap. It still shows in Scan details.
+  const bad = badCollectors().filter(c => !(c.status === 'skipped' && (c.name === 'Games' || c.name === 'Network'))), missing = cats.map(([id], c) => [sets[id], num[c].reduce((a, b) => a + (Number(b) || 0), 0)]).filter(x => x[1] !== x[0].n);
+  const other = otherGaps(R, bad); if (bad.length || m.admin === false || missing.length || R.open) {
+    const u = h('ul'); if (m.admin === false) u.append(h('li', null, h('b', null, 'No administrator rights. '), 'The scan could not read several protected places.'));
+    for (const c of bad) { const e = arr(c.errors), s = (own(STATUS, c.status) || [brief(c.status)])[0].toLowerCase(); u.append(h('li', null, h('b', null, collectorName(c.name) + ', ' + s + '. '), e.length ? val(String(e[0]).slice(0, 300)) : 'No reason was given.', e.length > 1 ? ' And ' + plural(e.length - 1, 'more problem', 'more problems') + ', listed in Scan details.' : null)); }
+    for (const x of other) u.append(h('li', null, h('b', null, 'Not checked. '), val(x)));
+    for (const [s, x] of missing) u.append(h('li', null, h('b', null, s.title + '. '), 'The scan counted ' + NF.format(x) + ' but this report lists ' + NF.format(s.n) + '.'));
+    const e = h('section', 'glass card gaps', mark('t2'), h('h3', null, 'Parts of this scan are incomplete'), h('p', 'dim', 'Anything these checks would have found is not in this report. An incomplete check is not a sign of cheating by itself.'), u); e.dataset.lens = ''; e.children[2].style.gridColumn = '2'; g.append(e);
+  } else g.classList.add('nogaps');
+
+  const items = [];
+  for (const f of found) for (const i of f.all) if (f.s.tier(i) >= 2) items.push({ id: f.s.id, kind: f.kind, i, t: f.s.tier(i), score: f.score(i), name: String(f.s.name(i)), f });
+  items.sort((a, b) => b.t - a.t || b.score - a.score || (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1)); const list = h('ul'), none = noItems(R);
+  for (const x of items.slice(0, 16)) {
+    const b = button('', () => go(x.id, x.i), 'topitem'), why = hits(x.f.why(x.i));
+    b.append(mark(x.t, TIERS[x.t]), show(h('span', 'nm ell'), x.name, 200), h('span', 'kind', x.kind + ', ' + TIERS[x.t]), h('span', 'why ell', why.length ? show(h('span'), why[0].r.title, 200) : show(h('span'), x.f.note(x.i) || 'No findings listed', 200), why.length > 1 ? h('span', 'dim', ' and ' + (why.length - 1) + ' more') : null)); list.append(h('li', null, b));
+  }
+  const top = h('section', 'glass card top', h('h3', null, 'Most suspicious items'), h('p', 'sub', items.length ? (items.length > 16 ? 'The first 16, strongest evidence first. Select one to read why it is here.' : 'Strongest evidence first. Select one to read why it is here.') : null), items.length ? list : h('div', 'empty', h('h3', null, none[0]), h('p', null, none[1]))); top.dataset.lens = ''; g.append(top);
+
+  const key = /secure boot|test.?sign|integrity|hvci|virtuali[sz]ation-based|vbs|dma|iommu|vt-d|amd-vi|tpm|real-?time|defender|blocklist|vt-x|svm/i;
+  const facts = factSet.list.map((f, i) => ({ f, i, t: factSet.tier(i), s: stateOf(f.state)[2] })).filter(x => x.t || x.s < 2 || (x.f.state !== 'info' && key.test(x.f.name) && /security|firmware|virtual|tamper/i.test(x.f.group))).sort((a, b) => b.t - a.t || a.s - b.s || a.i - b.i);
+  const ks = h('section', 'glass card keyset', h('h3', null, 'Key security settings'), h('p', 'sub', facts.length ? 'Settings that need attention come first.' : null)); ks.dataset.lens = '';
+  if (!facts.length) ks.append(h('div', 'empty', h('h3', null, 'No settings were read'), h('p', null, 'The system check returned nothing. See Scan details.')));
+  for (const { f, i, s } of facts.slice(0, 11)) ks.append(h('div', 'set', factMark(f, i, true), val(f.name), val(f.value == null || f.value === '' ? 'Unknown' : f.value, 'val'), (s < 3 || factSet.tier(i)) && f.detail ? val(f.detail, 'why') : null));
+  if (arr(D.facts).length) ks.append(button('All system settings', () => go('system'), 'btn small more')); g.append(ks);
+}
+function systemPage(panel) {
+  panel.classList.add('glass'); panel.dataset.lens = ''; const pg = h('div', 'page', h('h2', null, 'System'), h('p', null, 'Settings and hardware as Windows reported them during the scan. \u201cUnknown\u201d means the value could not be read, not that it is off.')); panel.append(h('div', 'scroll', pg));
+  for (const c of badCollectors(['System', 'Games'])) pg.append(note('t2', collectorName(c.name) + ': ' + (own(STATUS, c.status) || [brief(c.status)])[0].toLowerCase() + '.', arr(c.errors)));
+  const by = new Map(), els = []; factSet.list.forEach((f, i) => { const k = f.group || 'Other'; if (!by.has(k)) by.set(k, []); by.get(k).push([f, i]); });
+  const label = { OS: 'Windows', Tamper: 'Signs of tampering' };
+  for (const [k, fs] of by) {
+    const grid = h('div', 'facts'), n = fs.filter(([f, i]) => f.state === 'bad' || f.state === 'warn' || factSet.tier(i)).length;
+    for (const [f, i] of fs) { const s = stateOf(f.state), t = factSet.tier(i), e = h('div', 'fact', factMark(f, i), h('span', null, val(f.name), h('span', 'st', s[0] + (t ? '. ' + TIERS[t] + ', ' + factSet.score(i) + ' points' : ''))), val(f.value == null || f.value === '' ? 'Unknown' : f.value, 'val'), f.detail ? val(f.detail, 'why') : null, arr(f.findings).length ? findList(ranked(f.findings)) : null); e.tabIndex = -1; els[i] = e; grid.append(e); }
+    pg.append(section(own(label, k) || k, n ? plural(n, 'setting needs attention', 'settings need attention') : plural(fs.length, 'entry', 'entries'), true, grid));
+  }
+  const ts = arr(D.tables).filter(t => t.tab !== 'hardware' && t.tab !== 'activity'); ts.forEach(t => pg.append(tableSection(t, arr(t.rows).length <= 40)));
+  if (!by.size && !ts.length) pg.append(h('div', 'empty', h('h3', null, 'No system details'), h('p', null, 'The system check returned nothing. See Scan details for the reason.')));
+  return { reveal: i => jumpTo(els[i], els[i]) };
+}
+function jumpTo(e, f) { const d = e && e.closest('details'); if (!e) return; if (d) d.open = true; e.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); }
+function duration(ms) { if (!(ms >= 0)) return 'Unknown'; return ms < 1000 ? Math.round(ms) + ' ms' : ms < 60000 ? (ms / 1000).toFixed(1) + ' s' : Math.floor(ms / 60000) + ' min ' + Math.round(ms % 60000 / 1000) + ' s'; }
+function detailsPage(panel) {
+  panel.classList.add('glass'); panel.dataset.lens = ''; const m = D.meta, pg = h('div', 'page', h('h2', null, 'Scan details'), h('p', null, 'How this report was made, what could not be read, and how items are scored.')); panel.append(h('div', 'scroll', pg));
+  pg.append(section('This scan', null, true, kv([['PC', m.computer], ['User', m.user], ['Windows', m.os], ['Game', m.game], ['Started', time(m.started, true)], ['Finished', time(m.finished, true)], ['Duration', m.started != null && m.finished != null ? duration(m.finished - m.started) : null], ['Not checked', result().nc.join('; ')], ['Administrator', m.admin === true ? 'Yes' : m.admin === false ? 'No. Several protected places could not be read.' : 'Unknown'], ['Times', 'Shown in ' + offsetText + ', the setting of this PC during the scan. Point at a time to see UTC.'], ['Tool', [m.tool, m.version].filter(x => x).join(' ')], ['Scan ID', m.scanId]])));
+  const cs = arr(D.collectors), box = h('div'); 
+  for (const c of cs) { const s = own(STATUS, c.status) || [brief(c.status), 's-unknown'], u = h('ul'); arr(c.errors).forEach(e => u.append(val(e, null, 'li'))); if (!u.childNodes.length) u.append(h('li', 'dim', c.status === 'ok' ? 'No problems' : 'No reason was given')); box.append(h('div', 'coll', mark(s[1]), h('b', null, collectorName(c.name)), h('span', null, s[0]), h('span', 'ms num dim', duration(c.ms)), u)); }
+  const bad = badCollectors().length;
+  pg.append(section('Checks', cs.length ? bad ? NF.format(bad) + ' of ' + NF.format(cs.length) + ' incomplete' : 'All complete' : null, true, cs.length ? box : h('p', null, 'The report does not list any checks.')));
+  const scoring = section('How scoring works', null, true, h('p', null, 'Each rule that matches adds its points once, and a trusted signature takes points away. Under 15 points is Clean, 15 to 39 Low, 40 to 69 Medium, 70 or more High. Rules worth 0 points are notes and count neither way.'), h('p', null, 'Names add at most 30 points in total, and so do ordinary system tweaks in scripts. Known legitimate tools, such as debuggers, stay at Low.'), h('p', null, 'Confirmed needs an exact match, such as a known file hash or the default identity of a published DMA firmware. Points never add up to it.')); pg.append(scoring);
+  pg.append(section('What this scan cannot see', null, true, h('p', null, 'The scan runs as a normal program and does not load a driver, so it cannot read the raw configuration of a PCIe device. A DMA board that fully copies a real device can pass this check.'), h('p', null, 'History that was cleared, private browsing, other PCs, and programs that never touched this disk leave little or nothing to find. A clean report means that nothing notable was found.')));
+  const ids = Object.keys(D.rules || {}); if (ids.length) { const u = h('ul', 'find'); ids.forEach(id => { const r = ruleOf(id); u.append(h('li', null, val(r.title, null, 'b'), pts(r), val(r.explain, null, 'p'), val(id, 'mono dim'))); }); pg.append(section('All rules', plural(ids.length, 'rule', 'rules'), false, u)); }
+  return { reveal: () => jumpTo(scoring, scoring.firstChild) };
+}
+
+/* ---------- print: a plain document built when printing starts ---------- */
+function buildPrint() {
+  const p = $('print'), m = D.meta, R = result(); p.textContent = '';
+  const line = (k, x) => h('p', null, h('b', null, k + ': '), x instanceof Node ? x : val(x == null ? 'Unknown' : x));
+  p.append(h('h1', null, 'PcCheck report'), line('PC', m.computer), line('Scanned', local(m.finished, true) + ' ' + offsetText), line('Result', R.word + '. ' + R.headline));
+  const ul = h('ul'); R.reasons.forEach(r => ul.append(val(r, null, 'li'))); p.append(ul, h('p', null, CARE));
+  const bad = badCollectors(); if (bad.length || m.admin === false || R.open) { const u = h('ul'); if (m.admin === false) u.append(h('li', null, 'The scan ran without administrator rights.')); bad.forEach(c => u.append(h('li', null, collectorName(c.name) + ', ' + plain(c.status) + ': ', val(arr(c.errors).join('; ') || 'no reason given')))); otherGaps(R, bad).forEach(x => u.append(h('li', null, 'Not checked: ', val(x)))); p.append(h('h2', null, 'Incomplete parts of this scan'), u); }
+  const item = (s, i, why, text) => { const e = h('div', 'item', h('div', null, mark(s.tier(i)), h('b', null, TIERS[s.tier(i)] + ': '), show(h('b'), s.name(i), 400))); const q = s.path ? s.path(i) : null; if (q) e.append(val(q, null, 'p')); const u = h('ul'); ranked(why).forEach(({ f, r }) => { u.append(h('li', null, isNote(r) ? 'Note: ' : null, val(r.title), r.definitive ? ' (definitive)' : isNote(r) || r.weight == null ? '' : ' (' + r.weight + ' points)', f[1] ? h('span', null, '. Found: ', val(f[1])) : null)); }); if (s.id === 'executables') e.append(h('p', null, 'Last run: ' + (local(rows[i][F.lastRun], true) || 'No record'))); if (s.id === 'events') e.append(h('p', null, 'Time: ' + (local(s.at(i).time, true) || 'No time'))); if (s.id === 'system' && s.at(i).detail) e.append(val(s.at(i).detail, null, 'p')); if (text && !hits(why).length) e.append(val(text, null, 'p')); e.append(u); return e; };
+  const flagged = h('div'), none = noItems(R); let n = 0, all = 0; for (const f of found) for (const i of f.all) if (f.s.tier(i) >= 2) { all++; if (n < 500) { n++; flagged.append(item(f.s, i, f.why(i), f.note(i))); } }
+  p.append(h('h2', null, 'Items at Medium or higher'), n ? flagged : h('p', null, none[0] + '. ' + none[1])); if (all > n) p.append(h('p', null, 'The first ' + n + ' of ' + NF.format(all) + ' are printed.'));
+  const fs = factSet.list; if (fs.length) p.append(h('h2', null, 'System settings'), h('table', null, h('tbody', null, ...fs.map((f, i) => h('tr', null, h('td', null, val(f.name)), h('td', null, val(f.value)), h('td', null, stateOf(f.state)[0] + (factSet.tier(i) ? ', ' + TIERS[factSet.tier(i)] : '')))))));
+  const view = views[current]; if (view && view.v) {
+    const idx = view.flat(), s = view.ds, cut = idx.slice(0, 1000), cols = s.csv.filter(c => /^(Tier|Name|Program|Path|Saved as|Address|Source|Last run|Time|Device ID|Detail)$/.test(c[0])).slice(0, 5);
+    p.append(h('h2', null, s.title + ', current view'), h('p', null, cut.length < idx.length ? 'The first ' + NF.format(cut.length) + ' of ' + NF.format(idx.length) + ' rows. Export CSV in the report saves all of them.' : plural(idx.length, 'row', 'rows') + '.'), h('table', null, h('thead', null, h('tr', null, ...cols.map(c => h('th', null, c[0])))), h('tbody', null, ...cut.map(i => h('tr', null, ...cols.map(c => h('td', null, val(c[1](i)))))))));
+  }
+}
+
+/* ---------- tabs and navigation ---------- */
+const TABS = [['overview', 'Overview'], ['executables', 'Executables'], ['downloads', 'Downloads'], ['prefetch', 'Prefetch'], ['registry', 'Registry'], ['events', 'Events'], ['devices', 'PCIe and devices'], ['system', 'System'], ['details', 'Scan details']];
+let sets, views = {}, current = '';
+function select(id, focus) {
+  if (!TABS.some(t => t[0] === id)) id = 'overview';
+  if (id !== current) {
+    for (const [t] of TABS) { const on = t === id, b = $('t-' + t); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('p-' + t).hidden = !on; }
+    current = id; const p = $('p-' + id);
+    if (!views[id]) { if (own(sets, id)) views[id] = new ListView(sets[id], p); else { views[id] = ({ overview, system: systemPage, details: detailsPage })[id](p, sets) || {}; } fitLenses(); }
+    if (views[id].v) views[id].v.resize();
+    root.classList.toggle('still', !!views[id].v);
+  }
+  const b = $('t-' + id); b.scrollIntoView({ block: 'nearest', inline: 'center' }); if (focus) b.focus();
+}
+function go(id, item) { if (location.hash !== '#' + id) history.pushState(null, '', '#' + id); select(id); if (item != null && views[id].reveal) views[id].reveal(item); else $('t-' + id).focus({ preventScroll: true }); }
+function frame() {
+  const tabs = $('tabs'), main = $('main');
+  for (const [id, label] of TABS) {
+    const b = h('button', 'tab', h('span', null, label)); b.type = 'button'; b.id = 't-' + id; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'p-' + id);
+    const s = own(sets, id) || (id === 'system' ? factSet : null); if (s) { let n = 0, t = 0; for (let i = 0; i < s.n; i++) { const x = s.tier(i); if (x >= 2) { n++; if (x > t) t = x; } } if (n) { b.append(h('span', 'badge num', mark(t), h('span', null, NF.format(n)), h('span', 'sr', ' at Medium or higher'))); } }
+    b.addEventListener('click', () => { if (location.hash !== '#' + id) history.pushState(null, '', '#' + id); select(id); }); tabs.append(b);
+    const p = h('section', 'panel'); p.id = 'p-' + id; p.hidden = true; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 't-' + id); p.tabIndex = 0; main.append(p);
+  }
+  tabs.addEventListener('keydown', e => {
+    const i = TABS.findIndex(t => t[0] === current), n = TABS.length, j = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key]; if (j == null) return;
+    e.preventDefault(); const id = TABS[(j + n) % n][0]; history.replaceState(null, '', '#' + id); select(id, true);
+  });
+  const vertical = matchMedia('(min-width: 861px)'), orient = () => tabs.setAttribute('aria-orientation', vertical.matches ? 'vertical' : 'horizontal'); orient(); vertical.addEventListener('change', orient);
+  addEventListener('popstate', () => select(location.hash.slice(1)));
+  const m = D.meta; show($('brandPc'), m.computer || 'Unknown PC', 60); document.title = 'PcCheck: ' + plain(m.computer || 'report').slice(0, 60);
+  $('sideMeta').append(h('dt', null, 'Scanned'), h('dd', null, time(m.finished)), h('dt', null, 'Times shown in'), h('dd', null, offsetText));
+  for (const t of document.querySelectorAll('.tools')) {
+    const small = t.classList.contains('topbtns'), th = button('', flipTheme, 'btn'), pr = button('', () => window.print(), 'btn'); th.append(icon('theme')); pr.append(icon('print')); th.setAttribute('aria-label', 'Switch between light and dark'); th.title = 'Switch between light and dark'; if (!small) { th.append('Theme'); pr.append('Print'); } else pr.setAttribute('aria-label', 'Print'); t.append(th, pr);
+  }
+  addEventListener('beforeprint', buildPrint); addEventListener('afterprint', () => { $('print').textContent = ''; });
+}
+function flipTheme() { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; root.dataset.theme = t; try { localStorage.setItem('pccheck-theme', t); } catch (e) { /* private mode: the choice lasts until the page closes */ } }
+
+/* ---------- glass: bends the background at the rim of each panel. Only Chromium applies SVG filters to a backdrop. ---------- */
+const canLens = /Chrom(e|ium)\//.test(navigator.userAgent) && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
+const lenses = new WeakMap(); let lensId = 0;
+function lens(el) {
+  const w = el.offsetWidth, hh = el.offsetHeight; if (!w || !hh) return;
+  let s = lenses.get(el); if (s && s.w === w && s.h === hh) return;
+  const NSP = 'http://www.w3.org/2000/svg';
+  if (!s) {
+    const f = document.createElementNS(NSP, 'filter'), im = document.createElementNS(NSP, 'feImage'), dm = document.createElementNS(NSP, 'feDisplacementMap'), id = 'lens' + (++lensId);
+    f.id = id; for (const [k, v] of [['x', '0'], ['y', '0'], ['width', '100%'], ['height', '100%'], ['color-interpolation-filters', 'sRGB']]) f.setAttribute(k, v);
+    im.setAttribute('preserveAspectRatio', 'none'); im.setAttribute('result', 'm'); dm.setAttribute('in', 'SourceGraphic'); dm.setAttribute('in2', 'm'); dm.setAttribute('xChannelSelector', 'R'); dm.setAttribute('yChannelSelector', 'G');
+    f.append(im, dm); $('lenses').append(f); s = { f, im, dm, id }; lenses.set(el, s);
+  }
+  s.w = w; s.h = hh;
+  const k = Math.min(1, 560 / Math.max(w, hh)), cw = Math.max(8, Math.round(w * k)), ch = Math.max(8, Math.round(hh * k)), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d'), img = g.createImageData(cw, ch), d = img.data, rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 28, w / 2, hh / 2), band = Math.min(46, hh / 2.2);
+  for (let y = 0, o = 0; y < ch; y++) for (let x = 0; x < cw; x++, o += 4) {
+    const px = (x + .5) / k - w / 2, py = (y + .5) / k - hh / 2, ax = Math.abs(px) - (w / 2 - rad), ay = Math.abs(py) - (hh / 2 - rad); let nx, ny, dist;
+    if (ax > 0 && ay > 0) { const l = Math.hypot(ax, ay) || 1; nx = ax / l; ny = ay / l; dist = rad - l; } else if (ax > ay) { nx = 1; ny = 0; dist = rad - ax; } else { nx = 0; ny = 1; dist = rad - ay; }
+    const t = Math.min(1, Math.max(0, 1 - dist / band)), a = t * t * t;
+    d[o] = 127.5 - Math.sign(px) * nx * a * 127; d[o + 1] = 127.5 - Math.sign(py) * ny * a * 127; d[o + 2] = 0; d[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); s.im.setAttribute('href', c.toDataURL()); s.im.setAttribute('width', w); s.im.setAttribute('height', hh); s.dm.setAttribute('scale', String(Math.round(band * 2.6)));
+  el.style.setProperty('--lens', 'url(#' + s.id + ')');
+}
+const lensRO = canLens ? new ResizeObserver(es => { clearTimeout(lensRO.t); lensRO.t = setTimeout(() => document.querySelectorAll('[data-lens]').forEach(lens), 60); }) : null;
+function fitLenses() { if (lensRO) document.querySelectorAll('[data-lens]').forEach(e => { lensRO.observe(e); lens(e); }); }
+
+/* Weak graphics: when scrolling is slow for a while, drop the blur and keep the look with solid panels. */
+let gwLast = 0, gwSlow = 0, gwOn = false, gwStop = 0;
+function glassWatch() {
+  gwStop = performance.now() + 250; if (gwOn || root.classList.contains('lite')) return; gwOn = true; gwLast = 0;
+  const tick = t => { if (gwLast) { const d = t - gwLast; gwSlow = d > 42 && d < 400 ? gwSlow + 1 : Math.max(0, gwSlow - 1); if (gwSlow > 14) { root.classList.add('lite'); gwOn = false; return; } } gwLast = t; if (t > gwStop) { gwOn = false; return; } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+
+/* ---------- loading ---------- */
+const pause = () => new Promise(r => setTimeout(r, 16));
+function stop(title, text) { $('bootTitle').textContent = title; $('bootText').textContent = text; $('boot').hidden = false; $('app').hidden = true; }
+async function start() {
+  const node = $('payload'); let text = node.textContent; node.remove();
+  if (!text.trim() || text.trim().startsWith('__')) return stop('This is the empty report template', 'It holds no scan data. Run PcCheck to make a report.');
+  if (typeof DecompressionStream === 'undefined') return stop('This browser is too old for the report', 'It cannot unpack the scan data. Open this file in a current version of Edge, Chrome or Firefox.');
+  await pause();
+  let bytes;
+  try {
+    text = text.replace(/\s+/g, '');
+    if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(text);
+    else { const parts = []; for (let i = 0; i < text.length; i += 4194304) { const s = atob(text.substr(i, 4194304)), b = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) b[k] = s.charCodeAt(k); parts.push(b); } bytes = new Blob(parts); }
+    text = null;
+    const json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); bytes = null;
+    $('bootText').textContent = 'Preparing the lists.'; await pause();
+    D = JSON.parse(json);
+  } catch (e) { return stop('This report file is damaged', 'The scan data could not be read. Copy the file again from the scanned PC, or run the scan again. Details: ' + (e && e.message || e)); }
+  if (!D || typeof D !== 'object') return stop('This report file is damaged', 'The scan data is empty.');
+  if (D.schema !== 2) return stop('This report has a different format', 'It uses format ' + plain(D.schema) + ', and this page reads format 2. Open it with the matching version of PcCheck.');
+  D.meta = D.meta || {}; offset = Number.isFinite(D.meta.tzOffsetMin) ? D.meta.tzOffsetMin : 0;
+  offsetText = 'UTC' + (offset ? (offset < 0 ? '\u2212' : '+') + two(Math.floor(Math.abs(offset) / 60)) + ':' + two(Math.abs(offset) % 60) : '');
+  sets = makeSets(); factSet = makeFacts(); found = collect(); $('app').hidden = false; frame(); select(location.hash.slice(1) || 'overview'); fitLenses(); $('boot').hidden = true;
+  root.dataset.ready = '1';
+}
+start().catch(e => stop('The report could not be shown', 'Something in the scan data was not as expected. Details: ' + (e && e.message || e)));
+})();
+</script>
+</body>
+</html>

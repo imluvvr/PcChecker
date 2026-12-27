@@ -1,2316 +1,832 @@
-#region PRELOAD
-Clear-Host
-$ProgressPreference = 'SilentlyContinue'
-function Test-Administrator {
-	$currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
-	$principal = New-Object Security.Principal.WindowsPrincipal($currentIdentity)
-	return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-}
-if (-not (Test-Administrator)) {
-	$cmd = "irm `"https://bit.ly/luvvrs-pc-checker`" | iex"
-	$arguments = "-NoProfile -ExecutionPolicy Bypass -Command `"& { $cmd }`""
-	Start-Process powershell.exe -ArgumentList $arguments -Verb runAs
-	exit
-}
-
-Add-Type -AssemblyName System.Windows.Forms
-#region Global Variables
-
-$global:selectedGame = "None"
-$global:storagePath = "$env:HOMEDRIVE$env:HOMEPATH\Documents\PC Scans"
-$global:outputFile = $null
-$global:outputLines = @{}
-$global:foundFiles = @()
-$global:sqlite3 = $null
-$global:sqlite3dir = $null
-$global:gameSupport = [PSCustomObject]@{
-	Full    = @(
-		"Rainbow Six Siege",
-		"Counter Strike"
-	)
-	Testing = @(
-	)
-	Minimal = @(
-		"Valorant",
-		"Fortnite", 
-		"Call of Duty: Black Ops 6", 
-		"FiveM", 
-		"Escape from Tarkov", 
-		"Apex Legends"
-	)
-	Soon    = @(
-	)
-}
-$global:scanSettings = @{
-	BrowserScan    = $true
-	FileScan       = $true
-}
-
-# EDID Manufacturer Codes (PNP IDs) - Common legitimate manufacturers
-$global:edidManufacturers = @{
-	"DEL" = "Dell"
-	"SAM" = "Samsung"
-	"GSM" = "LG (Goldstar)"
-	"ACR" = "Acer"
-	"ACI" = "ASUS"
-	"BNQ" = "BenQ"
-	"HWP" = "HP"
-	"AOC" = "AOC"
-	"VSC" = "ViewSonic"
-	"PHL" = "Philips"
-	"IVM" = "Iiyama"
-	"MSI" = "MSI"
-	"LEN" = "Lenovo"
-	"SNY" = "Sony"
-	"NEC" = "NEC"
-	"ENC" = "Eizo"
-	"MEI" = "Panasonic"
-	"HPN" = "HP"
-	"APP" = "Apple"
-	"HSD" = "HannStar"
-	"CMO" = "Chi Mei"
-	"LPL" = "LG Philips"
-	"SEC" = "Samsung"
-	"AUO" = "AU Optronics"
-	"BOE" = "BOE"
-	"BBY" = "Insignia (Best Buy)"
-	"SHP" = "Sharp"
-}
-
-# Hardware ID patterns for each manufacturer - for validation
-$global:hardwareIDPatterns = @{
-	"DEL" = @("DISPLAY\DEL", "Monitor\DEL")
-	"SAM" = @("DISPLAY\SAM", "Monitor\SAM")
-	"GSM" = @("DISPLAY\GSM", "Monitor\GSM")
-	"ACR" = @("DISPLAY\ACR", "Monitor\ACR")
-	"ACI" = @("DISPLAY\ACI", "Monitor\ACI")
-	"BNQ" = @("DISPLAY\BNQ", "Monitor\BNQ")
-	"HWP" = @("DISPLAY\HWP", "Monitor\HWP")
-	"AOC" = @("DISPLAY\AOC", "Monitor\AOC")
-	"VSC" = @("DISPLAY\VSC", "Monitor\VSC")
-	"PHL" = @("DISPLAY\PHL", "Monitor\PHL")
-	"IVM" = @("DISPLAY\IVM", "Monitor\IVM")
-	"MSI" = @("DISPLAY\MSI", "Monitor\MSI")
-	"LEN" = @("DISPLAY\LEN", "Monitor\LEN")
-	"SNY" = @("DISPLAY\SNY", "Monitor\SNY")
-	"NEC" = @("DISPLAY\NEC", "Monitor\NEC")
-	"ENC" = @("DISPLAY\ENC", "Monitor\ENC")
-	"MEI" = @("DISPLAY\MEI", "Monitor\MEI")
-	"HPN" = @("DISPLAY\HPN", "Monitor\HPN")
-	"APP" = @("DISPLAY\APP", "Monitor\APP")
-	"HSD" = @("DISPLAY\HSD", "Monitor\HSD")
-	"CMO" = @("DISPLAY\CMO", "Monitor\CMO")
-	"LPL" = @("DISPLAY\LPL", "Monitor\LPL")
-	"SEC" = @("DISPLAY\SEC", "Monitor\SEC")
-	"AUO" = @("DISPLAY\AUO", "Monitor\AUO")
-	"BOE" = @("DISPLAY\BOE", "Monitor\BOE")
-	"BBY" = @("DISPLAY\BBY", "Monitor\BBY")
-	"SHP" = @("DISPLAY\SHP", "Monitor\SHP")
-}
-
-# Suspicious serial number patterns
-$global:suspiciousSerialPatterns = @(
-	"^[0-9]{1,3}$",           # Very short numeric (0-999)
-	"^0+$",                    # All zeros
-	"^1+$",                    # All ones
-	"^(123|1234|12345)$",      # Sequential
-	"^(test|temp|demo).*",     # Test/Demo units
-	"^default$",               # Default value
-	"^[A-Z]{1,2}$",            # Single/double letters only
-	"^\s*$"                    # Empty/whitespace
+<#
+.SYNOPSIS
+    PcCheck v2 - checks a Windows PC for game cheats, with the owner's consent, and writes one HTML report.
+.DESCRIPTION
+    Run it from a folder that has the rest of the repository next to it, or straight from the web:
+        irm https://raw.githubusercontent.com/imluvvr/pcchecker/v2/PcCheck.ps1 | iex
+    It only reads. Nothing about the PC is sent anywhere. See README.md.
+.PARAMETER Unattended
+    No menu and no questions. Using it means the owner of the PC has agreed to the check.
+.PARAMETER Game
+    One of the games in the menu, for example 'Fortnite'. Adds the words that only matter for that game.
+.PARAMETER OutDir
+    Folder for the report. Default: Documents\PC Scans.
+.PARAMETER NoOpen
+    Do not open the report when it is ready.
+.PARAMETER SkipFiles
+    Leave out the search of all drives.
+.PARAMETER SkipBrowsers
+    Leave out the browser download history.
+.PARAMETER DeepSignatures
+    Also verify signatures in WinSxS and other Windows component stores. Slow.
+.PARAMETER Ref
+    Branch, tag or commit to load the other files from when they are not next to this script.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Unattended,
+    [string]$Game = 'None',
+    [string]$OutDir,
+    [switch]$NoOpen,
+    [switch]$SkipFiles,
+    [switch]$SkipBrowsers,
+    [switch]$DeepSignatures,
+    [string]$Ref = 'v2',
+    [Parameter(DontShow = $true)][int]$Relaunched = 0,
+    # For the tests, which run on other systems. Both are ignored on Windows.
+    [Parameter(DontShow = $true)][string]$TestRoot,
+    [Parameter(DontShow = $true)][string]$TestBase
 )
 
-# Known DMA/Communications Driver identifiers
-$global:dmaDrivers = @{
-	"FTDI"    = @("FTDIBUS", "ftdibus.sys", "ftser2k.sys", "ftdi", "Future Technology Devices")
-	"CH340"   = @("CH341SER", "ch341ser.sys", "ch34x64.sys", "WCH.CN", "wch.cn")
-	"CH341"   = @("CH341SER_A64", "ch341s64.sys", "WCH.CN")
-	"PL2303"  = @("PL2303", "ser2pl.sys", "Prolific")
-	"CP210x"  = @("CP210x", "silabser.sys", "Silicon Labs", "silabenm.sys")
-	"Arduino" = @("Arduino", "usbser.sys", "wdfcovusb.sys")
+# Everything lives in this block, so that "irm | iex" leaves no functions behind in the user's session.
+# Only Windows' own modules, from the first command on. The user's module folder normally comes first, and a module planted
+# there would run as administrator and could fake what the scan sees.
+$pcCheckModules = $env:PSModulePath
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+$pcCheckExit = try { & {
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+    $Version = '2.0.0'
+    $Games = @('Rainbow Six Siege', 'Counter Strike', 'Call of Duty: Black Ops 6', 'Fortnite', 'FiveM', 'Escape from Tarkov', 'Marvel Rivals', 'Valorant', 'Apex Legends')
+    $OnWindows = $env:OS -eq 'Windows_NT'
+    $Culture = [Globalization.CultureInfo]::InvariantCulture
+    $SelfPath = ({ }).File          # empty under iex; $PSCommandPath could be that of a calling script
+
+    # Minutes each collector may take. Whatever it has found by then is still used when it reacts to being cancelled.
+    $Minutes = @{ Files = 45; Artifacts = 12; Events = 10; Browsers = 8; System = 5; Devices = 5; Network = 3; Games = 3 }
+    $GraceSeconds = 20
+
+    #region console
+
+    function Write-Center([string]$Text, [ConsoleColor]$Color = 'White') {
+        $width = 80
+        try { if ($Host.UI.RawUI.WindowSize.Width -gt 0) { $width = $Host.UI.RawUI.WindowSize.Width } } catch { $width = 80 }
+        Write-Host ((' ' * [Math]::Max(0, [int][Math]::Floor(($width - $Text.Length) / 2))) + $Text) -ForegroundColor $Color
+    }
+
+    function Show-Header([string]$Title) {
+        try { Clear-Host } catch { Write-Host '' }
+        Write-Host ''
+        Write-Center "======== $Title ========" DarkRed
+        Write-Host ''
+    }
+
+    function Show-Footer {
+        Write-Host "`n"
+        Write-Center '======== Written by @imluvvr on X ========' DarkRed
+    }
+
+    # Names of files and devices are not trusted: no escape sequences, control or direction characters.
+    function ConvertTo-ConsoleText([string]$Text, [int]$Max = 0) {
+        $t = [regex]::Replace([string]$Text, '\p{C}', '?')
+        if ($Max -gt 3 -and $t.Length -gt $Max) { $t = $t.Substring(0, $Max - 3) + '...' }
+        $t
+    }
+
+    # Breaks text into indented lines at spaces.
+    function Format-Wrapped([string]$Text, [int]$Width, [string]$First, [string]$Next) {
+        $line = $First
+        foreach ($word in (ConvertTo-ConsoleText $Text 1000) -split ' ') {
+            if ($line.Length + $word.Length -ge $Width -and $line.Trim().Length -gt 1) { $line.TrimEnd(); $line = $Next }
+            $line += $word + ' '
+        }
+        $line.TrimEnd()
+    }
+
+    # One pressed key as '0'..'9', a letter, 'Esc' or 'Enter'.
+    function Read-Key {
+        while ($true) {
+            try { $k = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown') }
+            catch {
+                # A host without single keys, such as the ISE.
+                $line = [string](Read-Host 'Type a number and press Enter (empty = back)')
+                if ($line.Trim().Length -eq 0) { return 'Esc' }
+                return $line.Trim().Substring(0, 1).ToUpperInvariant()
+            }
+            if ($k.VirtualKeyCode -eq 27 -or [int]$k.Character -eq 27) { return 'Esc' }
+            if ([int]$k.Character -eq 13 -or [int]$k.Character -eq 10) { return 'Enter' }
+            if ([int]$k.Character -gt 32) { return ([string]$k.Character).ToUpperInvariant() }     # Shift and the like alone have no character
+        }
+    }
+
+    function Wait-AnyKey([string]$Text) {
+        Write-Host ''
+        Write-Center $Text DarkGray
+        $null = Read-Key
+    }
+
+    #endregion
+    #region menu
+
+    function Format-Switch([bool]$On) { if ($On) { 'ON ' } else { 'OFF' } }
+
+    function Show-MainMenu($Settings) {
+        $message = $null
+        while ($true) {
+            Show-Header 'Windows OS Deep Scan'
+            $gameColor = 'DarkCyan'; if ($Settings.Game -ne 'None') { $gameColor = 'Green' }
+            Write-Center "Game Selected: $($Settings.Game)" $gameColor
+            Write-Center "Output Path: $($Settings.OutDir)" DarkCyan
+            Write-Host ''
+            if ($message) { Write-Center $message Red; Write-Host ''; $message = $null }
+            Write-Center '1) Start Scan   ' DarkGreen
+            Write-Center '2) Select Game  ' DarkGreen
+            Write-Center '3) Output Folder' DarkGreen
+            Write-Center '4) Options      ' DarkGreen
+            Write-Host ''
+            Write-Center 'Esc) Exit Program' DarkGreen
+            Show-Footer
+            switch (Read-Key) {
+                '1' { return $true }
+                '2' { Show-GameMenu $Settings }
+                '3' { $message = Select-OutDir $Settings }
+                '4' { Show-OptionsMenu $Settings }
+                'Esc' { return $false }
+                default { $message = 'That is not a valid option!' }
+            }
+        }
+    }
+
+    function Show-GameMenu($Settings) {
+        $message = $null
+        while ($true) {
+            Show-Header 'Select Game'
+            if ($message) { Write-Center $message Red; Write-Host '' }
+            $long = ($Games | Measure-Object -Property Length -Maximum).Maximum
+            for ($i = 0; $i -lt $Games.Count; $i++) { Write-Center ("$($i + 1)) " + $Games[$i].PadRight($long)) DarkGreen }
+            Write-Center ('0) ' + 'None'.PadRight($long)) DarkGreen
+            Write-Host ''
+            Write-Center 'Esc) Back' DarkGreen
+            Show-Footer
+            $key = Read-Key
+            if ($key -eq 'Esc') { return }
+            if ($key -eq '0') { $Settings.Game = 'None'; return }
+            if ($key -match '^[1-9]$' -and [int]$key -le $Games.Count) { $Settings.Game = $Games[[int]$key - 1]; return }
+            $message = 'That is not a valid option!'
+        }
+    }
+
+    function Show-OptionsMenu($Settings) {
+        $message = $null
+        while ($true) {
+            Show-Header 'Options'
+            if ($message) { Write-Center $message Red; Write-Host ''; $message = $null }
+            Write-Center "1) $(Format-Switch $Settings.Browsers) | Browser Downloads Scan" DarkGreen
+            Write-Center "2) $(Format-Switch $Settings.Files) | File System Scan      " DarkGreen
+            Write-Center "3) $(Format-Switch $Settings.Deep) | Deep Signature Check  " DarkGreen
+            Write-Host ''
+            Write-Center 'Deep signature check also verifies the Windows component stores. It takes much longer.' DarkGray
+            Write-Host ''
+            Write-Center 'Esc) Back' DarkGreen
+            Show-Footer
+            switch (Read-Key) {
+                '1' { $Settings.Browsers = -not $Settings.Browsers }
+                '2' { $Settings.Files = -not $Settings.Files }
+                '3' { $Settings.Deep = -not $Settings.Deep }
+                'Esc' { return }
+                'Enter' { return }
+                default { $message = 'That is not a valid option!' }
+            }
+        }
+    }
+
+    # Returns a message when the choice cannot be used.
+    function Select-OutDir($Settings) {
+        $picked = $null
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+            $dialog.Description = 'Folder for the reports'
+            $dialog.ShowNewFolderButton = $true
+            if (Test-Path -LiteralPath $Settings.OutDir) { $dialog.SelectedPath = $Settings.OutDir }
+            if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $picked = $dialog.SelectedPath }
+        }
+        catch { $picked = [string](Read-Host 'Folder for the reports (empty = no change)') }
+        if ([string]::IsNullOrWhiteSpace($picked)) { return }
+        try { $Settings.OutDir = Initialize-OutDir $picked.Trim().Trim('"') } catch { return "Cannot write there: $(ConvertTo-ConsoleText $_.Exception.Message 100)" }
+    }
+
+    function Get-NoticeLines($Settings) {
+        '  This check reads, on this PC only:'
+        if ($Settings.Files) { '   - program files on all fixed and removable drives: name, signature, version information, hash' }
+        '   - traces of programs that were run: prefetch, registry, event logs, change journal'
+        if ($Settings.Browsers) { '   - the DOWNLOAD HISTORY of the browsers of every user account, with the page each file came from' }
+        '   - hardware, displays, firmware and security settings, network ports, names of local game accounts'
+        ''
+        '  Nothing about this PC is uploaded, and no setting or file on it is changed.'
+        '  The result is one HTML file. It holds user names, file names and web links, so choose who gets it:'
+        "  $($Settings.OutDir)"
+    }
+
+    function Confirm-Scan($Settings) {
+        $message = $null
+        while ($true) {
+            Show-Header 'Before the Scan'
+            foreach ($l in Get-NoticeLines $Settings) { Write-Host $l -ForegroundColor Gray }
+            Write-Host ''
+            if ($Settings.Game -eq 'None') { Write-Center 'You have not selected a game. Words that only matter for one game are not used.' Yellow; Write-Host '' }
+            if ($message) { Write-Center $message Red; Write-Host '' }
+            Write-Center 'Does the owner of this PC agree?' DarkCyan
+            Write-Host ''
+            Write-Center '1) Yes, start' DarkGreen
+            Write-Center '2) No, back  ' DarkGreen
+            Show-Footer
+            switch (Read-Key) {
+                '1' { return $true }
+                '2' { return $false }
+                'Esc' { return $false }
+                default { $message = 'That is not a valid option!' }
+            }
+        }
+    }
+
+    function Show-ExitScreen {
+        Show-Header 'Windows OS Deep Scan'
+        Write-Center 'Main Developer: @imluvvr on X' DarkCyan
+        Write-Center 'BIOS Info Detections: @ScaRMR6 on X' DarkCyan
+        Write-Host ''
+        Write-Center '======== Program Exited ========' DarkRed
+        Write-Host ''
+        Start-Sleep -Seconds 2
+    }
+
+    #endregion
+    #region environment
+
+    function Test-Administrator {
+        if (-not $OnWindows) { return $false }
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        try { return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } finally { $id.Dispose() }
+    }
+
+    # Quotes one argument for a command line by the rules of the C runtime.
+    function ConvertTo-NativeArgument([string]$Value) {
+        '"' + [regex]::Replace([regex]::Replace($Value, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
+    }
+
+    function ConvertTo-Literal([string]$Value) { "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value) + "'" }
+
+    # The arguments for a new powershell.exe that carries on with the same options.
+    function Get-RelaunchArguments([string]$File, [string]$Url, [Collections.IDictionary]$Options) {
+        $list = foreach ($name in $Options.Keys) {
+            $v = $Options[$name]
+            if ($v -is [bool]) { if ($v) { "-$name" } }
+            elseif ($File) { "-$name $(ConvertTo-NativeArgument ([string]$v))" }
+            else { "-$name $(ConvertTo-Literal ([string]$v))" }
+        }
+        if ($File) { return "-NoProfile -ExecutionPolicy Bypass -File $(ConvertTo-NativeArgument $File) $($list -join ' ')" }
+        $code = "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri $(ConvertTo-Literal $Url)))) $($list -join ' ')"
+        "-NoProfile -ExecutionPolicy Bypass -Command $(ConvertTo-NativeArgument $code)"
+    }
+
+    # 'host' = not 64-bit Windows PowerShell 5.1, 'admin' = no administrator rights, $null = fine as it is.
+    function Get-RelaunchReason([string]$Edition, [bool]$Is64Process, [bool]$Is64System, [bool]$IsAdmin) {
+        if ($Is64System -and -not $Is64Process) { return 'host' }
+        if (-not $IsAdmin) { return 'admin' }
+        if ($Edition -eq 'Core') { return 'host' }
+    }
+
+    function Invoke-Relaunch([string]$Reason, [Collections.IDictionary]$Options) {
+        $folder = 'System32'
+        if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { $folder = 'Sysnative' }
+        $start = @{
+            FilePath     = Join-Path $env:windir "$folder\WindowsPowerShell\v1.0\powershell.exe"
+            ArgumentList = Get-RelaunchArguments $SelfPath "$BaseUrl/PcCheck.ps1" $Options
+            PassThru     = $true
+        }
+        if ($SelfPath -and $Reason -eq 'admin') {
+            # Mapped drives belong to the normal session; the elevated one would not find the script.
+            $drive = [IO.Path]::GetPathRoot($SelfPath)
+            if ($drive -match '^[A-Za-z]:' -and ([IO.DriveInfo]$drive).DriveType -eq 'Network') { Write-Host '  PcCheck cannot start from a network drive. Copy the folder to this PC first.' -ForegroundColor Red; return 1 }
+        }
+        # Elevation goes through a 64-bit service that does not know Sysnative, so a 32-bit host changes first and asks for rights later.
+        if ($Reason -eq 'admin') { $start.Verb = 'RunAs' }
+        try { $p = Start-Process @start }
+        catch {
+            Write-Host "`n  PcCheck needs administrator rights to read prefetch, event logs and the other user accounts." -ForegroundColor Yellow
+            Write-Host "  Windows did not start it: $(ConvertTo-ConsoleText $_.Exception.Message 200)" -ForegroundColor Yellow
+            return 1
+        }
+        if ($Settings.Unattended) { $p.WaitForExit(); return $p.ExitCode }
+        Write-Host "`n  PcCheck continues in a new window." -ForegroundColor Green
+        return 0
+    }
+
+    function Get-DefaultOutDir {
+        $docs = [Environment]::GetFolderPath('MyDocuments')
+        if (-not $docs) { $docs = [Environment]::GetFolderPath('UserProfile') }
+        Join-Path $docs 'PC Scans'
+    }
+
+    # Returns the full path after proving that a file can be created there.
+    function Initialize-OutDir([string]$Path) {
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+        $null = [IO.Directory]::CreateDirectory($full)
+        $probe = Join-Path $full ('.pccheck-' + [guid]::NewGuid().ToString('N'))
+        $s = New-Object IO.FileStream($probe, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None, 16, [IO.FileOptions]::DeleteOnClose)
+        $s.Dispose()
+        $full
+    }
+
+    # Holds copies of locked files (browser databases, registry hives), so nobody else may read it.
+    function New-WorkDir {
+        $name = 'PcCheck-' + [guid]::NewGuid().ToString('N')
+        if (-not $OnWindows) { return [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) $name)).FullName }
+        $path = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $name
+        $acl = New-Object Security.AccessControl.DirectorySecurity
+        $acl.SetAccessRuleProtection($true, $false)
+        $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
+        $acl.SetOwner($admins)
+        foreach ($sid in $admins, (New-Object Security.Principal.SecurityIdentifier('S-1-5-18'))) {
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        }
+        [IO.Directory]::CreateDirectory($path, $acl).FullName       # created with these rights, never open for a moment
+    }
+
+    function Remove-WorkDir([string]$Path) {
+        for ($i = 0; $i -lt 20 -and [IO.Directory]::Exists($Path); $i++) {
+            try {
+                foreach ($f in [IO.Directory]::GetFiles($Path, '*', 'AllDirectories')) { [IO.File]::SetAttributes($f, 'Normal') }     # copies keep "read-only"
+                [IO.Directory]::Delete($Path, $true)
+                return
+            }
+            catch { [Threading.Thread]::Sleep(250) }     # Start-Sleep refuses to work after Ctrl+C
+        }
+        if ([IO.Directory]::Exists($Path)) { Write-Host "  Temporary files could not be removed. Please delete this folder: $Path" -ForegroundColor Yellow }
+    }
+
+    # Left behind when the window was closed during a scan. Only folders owned by Administrators are touched: anyone
+    # may create a folder or a link in ProgramData, but nobody else can make Administrators its owner.
+    function Remove-OldWorkDirs {
+        if (-not $OnWindows) { return }
+        try {
+            foreach ($d in Get-ChildItem -LiteralPath ([Environment]::GetFolderPath('CommonApplicationData')) -Directory -Filter 'PcCheck-*' -Force -ErrorAction SilentlyContinue) {
+                if ($d.Name -notmatch '^PcCheck-[0-9a-f]{32}$' -or ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $d.CreationTimeUtc -gt [DateTime]::UtcNow.AddDays(-1)) { continue }
+                $owner = [IO.Directory]::GetAccessControl($d.FullName, 'Owner').GetOwner([Security.Principal.SecurityIdentifier])
+                if ($owner.Value -eq 'S-1-5-32-544') { [IO.Directory]::Delete($d.FullName, $true) }
+            }
+        }
+        catch { Write-Verbose "Old work folders: $($_.Exception.Message)" }
+    }
+
+    function Get-UserProfiles {
+        if (-not $OnWindows) { return }
+        $list = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList')
+        if (-not $list) { return }
+        try {
+            foreach ($sid in $list.GetSubKeyNames()) {
+                if ($sid -notmatch '^S-1-(5-21|12-1)-[0-9-]+$') { continue }     # local, domain and Entra ID accounts
+                $k = $list.OpenSubKey($sid)
+                if (-not $k) { continue }
+                try { $path = [string]$k.GetValue('ProfileImagePath') } finally { $k.Dispose() }
+                if (-not $path) { continue }
+                $u = New-Object PcCheck.UserProfile
+                $u.Sid = $sid; $u.Path = [Environment]::ExpandEnvironmentVariables($path); $u.Name = Split-Path $path -Leaf
+                try { $u.Name = ((New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value -split '\\')[-1] }
+                catch { Write-Verbose "No name for $sid" }
+                $hive = [Microsoft.Win32.Registry]::Users.OpenSubKey($sid)
+                if ($hive) { $u.HiveLoaded = $true; $hive.Dispose() }
+                $u
+            }
+        }
+        finally { $list.Dispose() }
+    }
+
+    function Get-OsText {
+        if (-not $OnWindows) { return [Environment]::OSVersion.VersionString }
+        $v = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+        $name = [string]$v.ProductName
+        if ([int]$v.CurrentBuildNumber -ge 22000) { $name = $name -replace '^Windows 10', 'Windows 11' }     # Windows 11 still calls itself 10 here
+        $release = $v.DisplayVersion; if (-not $release) { $release = $v.ReleaseId }
+        "$name $release (build $($v.CurrentBuildNumber).$($v.UBR))"
+    }
+
+    #endregion
+    #region loading
+
+    function Get-Sha256([byte[]]$Bytes) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { ([BitConverter]::ToString($sha.ComputeHash($Bytes)) -replace '-').ToLowerInvariant() } finally { $sha.Dispose() }
+    }
+
+    function ConvertFrom-Utf8([byte[]]$Bytes) { [Text.Encoding]::UTF8.GetString($Bytes).TrimStart([char]0xFEFF) }
+
+    # Downloads several files at once into memory. A file that fails is tried three times.
+    function Get-WebFiles([string]$Base, [string[]]$Paths, [int]$TimeoutSeconds = 120) {
+        $result = @{}; $tries = @{}; $running = @()
+        $queue = New-Object Collections.Queue (, $Paths)
+        $until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        try {
+            while ($queue.Count -gt 0 -or $running.Count -gt 0) {
+                while ($queue.Count -gt 0 -and $running.Count -lt 6) {
+                    $c = New-Object Net.WebClient
+                    $c.Headers.Add('User-Agent', 'PcCheck')
+                    if ($c.Proxy) { $c.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+                    $p = $queue.Dequeue(); $tries[$p] = 1 + $tries[$p]
+                    $running += @{ Path = $p; Client = $c; Task = $c.DownloadDataTaskAsync([Uri]"$Base/$p") }
+                }
+                Start-Sleep -Milliseconds 20
+                $still = @()
+                foreach ($w in $running) {
+                    if (-not $w.Task.IsCompleted) { $still += $w; continue }
+                    $w.Client.Dispose()
+                    if ($w.Task.Status -eq 'RanToCompletion') { $result[$w.Path] = $w.Task.Result; continue }
+                    if ($tries[$w.Path] -lt 3) { Start-Sleep -Milliseconds 300; $queue.Enqueue($w.Path); continue }
+                    $why = 'cancelled'; if ($w.Task.Exception) { $why = $w.Task.Exception.GetBaseException().Message }
+                    throw "$($w.Path) could not be downloaded from $Base ($why)"
+                }
+                $running = $still
+                if ([DateTime]::UtcNow -gt $until) { throw "The files could not be downloaded from $Base within $TimeoutSeconds seconds." }
+            }
+        }
+        finally { foreach ($w in $running) { if (-not $w.Task.IsCompleted) { $w.Client.CancelAsync() }; $w.Client.Dispose() } }
+        $result
+    }
+
+    # Reads the manifest and every file it lists, from the script's folder or the web, and checks each one.
+    function Get-Sources([string]$Root, [string]$Base) {
+        $read = { param($paths) if ($Root) { $r = @{}; foreach ($p in $paths) { $r[$p] = [IO.File]::ReadAllBytes((Join-Path $Root $p)) }; $r } else { Get-WebFiles $Base $paths } }
+        $manifest = ConvertFrom-Utf8 (& $read 'manifest.json')['manifest.json'] | ConvertFrom-Json
+        if ($manifest.version -ne $Version) {
+            throw "This is PcCheck $Version, but the other files belong to version $($manifest.version). Right after an update the download servers can mix versions for a few minutes: get PcCheck.ps1 again and retry."
+        }
+        $allowed = '^src/(native/[\w.-]+\.cs|collectors/[\w.-]+\.ps1|rules/[\w.-]+\.json|report/template\.html)$'
+        $files = @($manifest.files)
+        foreach ($f in $files) { if ($f.path -notmatch $allowed) { throw "The manifest lists a file that does not belong to PcCheck: $(ConvertTo-ConsoleText $f.path 100)" } }
+        $bytes = & $read @($files | ForEach-Object { $_.path })
+        $texts = @{}
+        foreach ($f in $files) {
+            if ((Get-Sha256 $bytes[$f.path]) -ne $f.sha256) {
+                $hint = 'Right after an update the download servers can mix versions for a few minutes, so try again later. If it stays like this, do not use this copy.'
+                if ($Root) { $hint = 'Download the whole folder again. If you changed a file yourself, run tools/Build-Manifest.ps1.' }
+                throw "$($f.path) is not the file that manifest.json describes, so nothing was run. $hint"
+            }
+            $texts[$f.path] = ConvertFrom-Utf8 $bytes[$f.path]
+        }
+        if (-not $texts.ContainsKey('src/report/template.html')) { throw 'The report template is missing from the manifest.' }
+        $texts
+    }
+
+    # Compiles all C# once. Types cannot be unloaded, so a second scan in the same session uses them again.
+    function Import-Native([hashtable]$Texts, [string]$TempDir) {
+        $names = @($Texts.Keys | Where-Object { $_ -like 'src/native/*' } | Sort-Object { $_.ToLowerInvariant() })
+        $source = (@($names | ForEach-Object { $Texts[$_] }) -join "`n")
+        $hash = Get-Sha256 ([Text.Encoding]::UTF8.GetBytes($source))
+        if ('PcCheck.ScanContext' -as [type]) {
+            if ([AppDomain]::CurrentDomain.GetData('PcCheck.Source') -eq $hash) { return }
+            throw 'Another version of PcCheck was already used in this PowerShell window. Close the window and start again.'
+        }
+        $options = @{ TypeDefinition = $source; Language = 'CSharp'; IgnoreWarnings = $true; WarningAction = 'SilentlyContinue' }
+        if ($PSVersionTable.PSEdition -ne 'Core') {
+            $framework = [Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()
+            $options.ReferencedAssemblies = 'System.dll', 'System.Core.dll', 'System.Xml.dll' | ForEach-Object { Join-Path $framework $_ }
+        }
+        # The compiler goes through temporary files, which must not lie where another program could swap them.
+        $old = $env:TEMP, $env:TMP
+        try { $env:TEMP = $TempDir; $env:TMP = $TempDir; Add-Type @options }
+        finally { $env:TEMP = $old[0]; $env:TMP = $old[1] }
+        [AppDomain]::CurrentDomain.SetData('PcCheck.Source', $hash)
+    }
+
+    #endregion
+    #region running
+
+    # What one job looks like on the console: "Files      [#####-----]  50%  0:12  C:\Games"
+    function Format-JobLine($Job, [int]$Width) {
+        $mid = ''.PadRight(18); $text = ''
+        if ($Job.State -eq 'running') {
+            $p = $null; $null = $Job.Context.Progress.TryGetValue($Job.Name, [ref]$p)
+            $text = 'working'
+            if ($p) {
+                $text = $p.Text
+                if ($p.Total -gt 0) {
+                    $part = [Math]::Max(0.0, [Math]::Min(1.0, [double]$p.Done / $p.Total)); $fill = [int][Math]::Floor($part * 10)
+                    $mid = ('[' + ('#' * $fill).PadRight(10, '-') + '] ' + ([int][Math]::Floor($part * 100)).ToString().PadLeft(3) + '%').PadRight(18)
+                }
+                elseif ($p.Done -gt 0) { $mid = ([string]$p.Done).PadRight(18) }
+            }
+        }
+        else {
+            $mid = $Job.State.PadRight(18)
+            if ($Job.Result -and $Job.Result.Errors.Count -gt 0) { $text = $Job.Result.Errors[0] }
+        }
+        $time = '{0}:{1:00}' -f [int][Math]::Floor($Job.Watch.Elapsed.TotalMinutes), $Job.Watch.Elapsed.Seconds
+        $line = '  ' + $Job.Name.PadRight(11) + $mid + ' ' + $time.PadLeft(5) + '  ' + (ConvertTo-ConsoleText $text)
+        if ($line.Length -gt $Width) { $line = $line.Substring(0, $Width) }
+        $line.PadRight($Width)
+    }
+
+    function New-View([int]$Lines) {
+        $v = @{ Live = $false; Top = 0; Lines = $Lines; Said = @{}; Next = [DateTime]::UtcNow.AddSeconds(15) }
+        try {
+            if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsOutputRedirected -and [Console]::WindowHeight -gt $Lines + 1 -and [Console]::WindowWidth -ge 50) {
+                for ($i = 0; $i -lt $Lines; $i++) { Write-Host '' }
+                $v.Top = [Console]::CursorTop - $Lines
+                $v.Live = $v.Top -ge 0
+                if ($v.Live) { [Console]::CursorVisible = $false }
+            }
+        }
+        catch { $v.Live = $false }
+        $v
+    }
+
+    function Update-View($View, $Jobs) {
+        $color = @{ running = 'Gray'; ok = 'DarkGreen'; partial = 'Yellow'; failed = 'Red'; skipped = 'DarkGray' }
+        if ($View.Live) {
+            try {
+                $width = [Console]::WindowWidth - 1
+                for ($i = 0; $i -lt $Jobs.Count; $i++) {
+                    [Console]::SetCursorPosition(0, $View.Top + $i)
+                    Write-Host (Format-JobLine $Jobs[$i] $width) -ForegroundColor $color[$Jobs[$i].State] -NoNewline
+                }
+                [Console]::SetCursorPosition(0, $View.Top + $Jobs.Count)
+                return
+            }
+            catch { $View.Live = $false; Write-Host '' }
+        }
+        # Plain lines: each change of state, and now and then what is still running.
+        $due = [DateTime]::UtcNow -ge $View.Next
+        foreach ($j in $Jobs) {
+            if ($View.Said[$j.Name] -eq $j.State -and -not ($due -and $j.State -eq 'running')) { continue }
+            $View.Said[$j.Name] = $j.State
+            Write-Host (Format-JobLine $j 118).TrimEnd() -ForegroundColor $color[$j.State]
+        }
+        if ($due) { $View.Next = [DateTime]::UtcNow.AddSeconds(15) }
+    }
+
+    function Close-View($View) { if ($View -and $View.Live) { try { [Console]::CursorVisible = $true } catch { Write-Verbose 'No cursor' } } }
+
+    $Bootstrap = {
+        param($Text, $Arguments)
+        [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
+        [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]::InvariantCulture
+        $ProgressPreference = 'SilentlyContinue'
+        & ([scriptblock]::Create($Text)) @Arguments
+    }.ToString()
+
+    function Start-Job2($Pool, [string]$Name, [string]$Text, [object[]]$Arguments, $Context, [double]$LimitMinutes, $Cancel) {
+        $ps = [PowerShell]::Create()
+        $ps.RunspacePool = $Pool
+        $null = $ps.AddScript($Bootstrap).AddArgument($Text).AddArgument($Arguments)
+        @{ Name = $Name; Shell = $ps; Handle = $ps.BeginInvoke(); Context = $Context; Cancel = $Cancel; Limit = [TimeSpan]::FromMinutes($LimitMinutes); Watch = [Diagnostics.Stopwatch]::StartNew(); State = 'running'; Result = $null; Cancelled = $false; Output = $null }
+    }
+
+    function New-Result([string]$Name, [string]$Status, [string]$Why) {
+        $r = New-Object PcCheck.CollectorResult($Name)
+        $r.Status = $Status
+        if ($Why) { $r.Errors.Add($Why) }
+        $r
+    }
+
+    # The cause, without "Exception calling Run with 1 argument(s)" around it.
+    function Get-ErrorText($Exception) { while ($Exception.InnerException) { $Exception = $Exception.InnerException }; [string]$Exception.Message }
+
+    # Turns whatever a finished collector left behind into exactly one CollectorResult.
+    function Receive-Collector($Job) {
+        $why = $null; $output = @()
+        try { $output = @($Job.Shell.EndInvoke($Job.Handle)) } catch { $why = Get-ErrorText $_.Exception }
+        $found = @($output | Where-Object { $_ -is [PcCheck.CollectorResult] })
+        $messages = @($Job.Shell.Streams.Error | Select-Object -First 5 | ForEach-Object { Get-ErrorText $_.Exception })
+        if ($found.Count -eq 0) {
+            if (-not $why) { $why = 'it returned no result'; if ($messages.Count -gt 0) { $why = $messages[0] } }
+            $r = New-Result $Job.Name 'failed' $why
+        }
+        else {
+            $r = $found[$found.Count - 1].PSObject.BaseObject
+            $r.Name = $Job.Name
+            if ($why) { $r.Fail($why) }
+            foreach ($m in $messages) { $r.Fail($m) }
+        }
+        if ($Job.Cancelled) { $r.Fail("stopped after the limit of $($Job.Limit.TotalMinutes.ToString($Culture)) minutes, so it is incomplete") }
+        if ($r.ElapsedMs -le 0) { $r.ElapsedMs = $Job.Watch.ElapsedMilliseconds }
+        $r
+    }
+
+    function Complete-Jobs($Jobs, $View) {
+        while ($true) {
+            $busy = $false
+            foreach ($j in $Jobs) {
+                if ($j.State -ne 'running') { continue }
+                if ($j.Handle.IsCompleted) {
+                    $j.Watch.Stop()
+                    $j.Result = Receive-Collector $j
+                    $j.State = $j.Result.Status; if ($j.State -notmatch '^(ok|partial|failed|skipped)$') { $j.State = 'partial' }
+                    $j.Shell.Dispose()
+                    continue
+                }
+                if (-not $j.Cancelled -and $j.Watch.Elapsed -gt $j.Limit) { $j.Cancelled = $true; $j.Cancel.Cancel() }
+                elseif ($j.Cancelled -and $j.Watch.Elapsed.TotalSeconds -gt $j.Limit.TotalSeconds + $GraceSeconds) {
+                    # It does not react, perhaps because a driver call hangs. Go on without it and do not wait for the stop.
+                    $j.Watch.Stop()
+                    $null = $j.Shell.BeginStop($null, $null)
+                    [AppDomain]::CurrentDomain.SetData('PcCheck.Stuck', $true)
+                    $j.Result = New-Result $j.Name 'failed' "no answer within $($j.Limit.TotalMinutes.ToString($Culture)) minutes"
+                    $j.Result.ElapsedMs = $j.Watch.ElapsedMilliseconds
+                    $j.State = 'failed'
+                    continue
+                }
+                $busy = $true
+            }
+            Update-View $View $Jobs
+            if (-not $busy) { return }
+            Start-Sleep -Milliseconds 200
+        }
+    }
+
+    function New-ScanContext($Settings, [hashtable]$Texts, [string]$WorkDir) {
+        $c = New-Object PcCheck.ScanContext
+        $c.IsAdmin = Test-Administrator
+        $c.Game = $Settings.Game
+        $c.WorkDir = $WorkDir
+        $c.StartedUtc = [DateTime]::UtcNow
+        $c.ScanFiles = $Settings.Files
+        $c.ScanBrowsers = $Settings.Browsers
+        $c.DeepSignatures = $Settings.Deep
+        if ($OnWindows) { $c.BootUtc = [PcCheck.HostInfo]::BootUtc(); $c.Paths.LoadFromSystem() }
+        foreach ($u in @(Get-UserProfiles)) { if ($u) { $c.Users.Add($u) } }
+        foreach ($k in $Texts.Keys) { if ($k -like 'src/rules/*') { $c.Rules[$k.Substring(10)] = $Texts[$k] } }
+        $c
+    }
+
+    # Runs the whole scan and returns @{ Path; Report }.
+    function Invoke-Scan($Settings, [string]$Root, [string]$Base) {
+        $work = $null; $pool = $null; $view = $null; $jobs = @(); $final = $null
+        $oldPolicy = $env:PSExecutionPolicyPreference
+        try {
+            $Settings.OutDir = Initialize-OutDir $Settings.OutDir
+            Write-Host "`n  Loading PcCheck $Version from $(if ($Root) { $Root } else { $Base })" -ForegroundColor Gray
+            $texts = Get-Sources $Root $Base
+            Remove-OldWorkDirs
+            $work = New-WorkDir
+            Write-Host '  Preparing' -ForegroundColor Gray
+            Import-Native $texts $work
+            [PcCheck.ReportWriter]::CheckTemplate($texts['src/report/template.html'])
+            $context = New-ScanContext $Settings $texts $work
+
+            # Windows' own script modules (PnpDevice, NetTCPIP) do not load under the default policy. This variable counts for this process only.
+            if ($OnWindows) { $env:PSExecutionPolicyPreference = 'Bypass' }
+            $collectors = @($texts.Keys | Where-Object { $_ -like 'src/collectors/*' } | Sort-Object)
+            $pool = [RunspaceFactory]::CreateRunspacePool(1, [Math]::Max(2, $collectors.Count + 1))
+            $pool.Open()
+            Write-Host "  Scanning. Large drives take several minutes. Ctrl+C stops the check.`n" -ForegroundColor Gray
+            foreach ($path in $collectors) {
+                $name = [IO.Path]::GetFileNameWithoutExtension($path)
+                if (($name -eq 'Files' -and -not $Settings.Files) -or ($name -eq 'Browsers' -and -not $Settings.Browsers)) {
+                    $jobs += @{ Name = $name; State = 'skipped'; Watch = New-Object Diagnostics.Stopwatch; Result = New-Result $name 'skipped' 'turned off in the options'; Context = $context }
+                    continue
+                }
+                $limit = 5; if ($Minutes.ContainsKey($name)) { $limit = $Minutes[$name] }
+                if ($name -eq 'Files' -and $Settings.Deep) { $limit *= 2 }
+                $cancel = New-Object Threading.CancellationTokenSource
+                $own = [PcCheck.HostInfo]::CopyContext($context, $cancel.Token)     # its own token: one collector can be stopped alone
+                $jobs += Start-Job2 $pool $name $texts[$path] (, $own) $own $limit $cancel
+            }
+            $view = New-View $jobs.Count
+            Complete-Jobs $jobs $view
+            Close-View $view; $view = $null
+
+            $meta = New-Object PcCheck.ReportMeta
+            $meta.Version = $Version
+            $meta.ScanId = [guid]::NewGuid().ToString('N').Substring(0, 12)
+            $meta.Computer = [Environment]::MachineName
+            $meta.User = [Environment]::UserName
+            $meta.Os = Get-OsText
+            $meta.FinishedUtc = [DateTime]::UtcNow
+            $meta.TzOffsetMin = [int][TimeZoneInfo]::Local.GetUtcOffset([DateTime]::UtcNow).TotalMinutes
+            $file = Join-Path $Settings.OutDir ('pc_check_' + [DateTime]::Now.ToString('yyyy-MM-dd-HH-mm-ss', $Culture) + '.html')
+            [PcCheck.CollectorResult[]]$results = @($jobs | ForEach-Object { $_.Result })
+            foreach ($j in $jobs) { $j.Result = $null }
+
+            Write-Host "`n  Putting the report together" -ForegroundColor Gray
+            $final = [PowerShell]::Create(); $final.RunspacePool = $pool
+            $code = { param($Context, $Results, $Meta, $Template, $File) $r = [PcCheck.Engine]::Build($Context, $Results, $Meta); [PcCheck.ReportWriter]::Save($r, $Template, $File); $r }.ToString()
+            $null = $final.AddScript($Bootstrap).AddArgument($code).AddArgument(@($context, $results, $meta, $texts['src/report/template.html'], $file))
+            $handle = $final.BeginInvoke()
+            while (-not $handle.IsCompleted) { Start-Sleep -Milliseconds 100 }      # keeps Ctrl+C working
+            $report = @($final.EndInvoke($handle) | Where-Object { $_ -is [PcCheck.ScanReport] })[0]
+            $firstError = [string]($final.Streams.Error | Select-Object -First 1)
+            $final.Dispose(); $final = $null
+            if (-not $report) { throw "The report could not be written. $firstError" }
+            @{ Path = $file; Report = $report }
+        }
+        finally {
+            # Also runs after Ctrl+C.
+            Close-View $view
+            foreach ($j in $jobs) { if ($j.State -eq 'running') { try { $j.Cancel.Cancel(); $null = $j.Shell.BeginStop($null, $null) } catch { Write-Verbose $_.Exception.Message } } }
+            if ($final) { try { $null = $final.BeginStop($null, $null) } catch { Write-Verbose $_.Exception.Message } }
+            if ($pool) { try { $null = $pool.BeginClose($null, $null) } catch { Write-Verbose $_.Exception.Message } }
+            $env:PSExecutionPolicyPreference = $oldPolicy
+            if ($work) { Remove-WorkDir $work }
+        }
+    }
+
+    function Show-Result($Done, [bool]$Clear) {
+        if ($Clear) { Show-Header 'Scan Complete' } else { Write-Host '' }
+        $v = $Done.Report.Verdict
+        $colors = 'Green', 'Yellow', 'Yellow', 'Red', 'Red'
+        $color = $colors[[int]$v.Tier]; if ($color -eq 'Green' -and $v.NotChecked.Count -gt 0) { $color = 'Yellow' }      # incomplete is not a pass
+        Write-Host ('  ' + $v.Headline) -ForegroundColor $color
+        Write-Host ''
+        $width = 110; try { $width = [Math]::Max(60, $Host.UI.RawUI.WindowSize.Width - 1) } catch { $width = 110 }
+        foreach ($r in $v.Reasons) { foreach ($l in Format-Wrapped $r $width '   - ' '     ') { Write-Host $l -ForegroundColor Gray } }
+        Write-Host "`n  Full report: $($Done.Path)" -ForegroundColor DarkCyan
+        Write-Host '  It shows the evidence for each item. A person should read it before anyone is judged.' -ForegroundColor DarkGray
+    }
+
+    # Through Explorer, so that the browser does not run with administrator rights.
+    function Open-Report([string]$Path) {
+        if (-not $OnWindows) { return }
+        try { Start-Process -FilePath (Join-Path $env:windir 'explorer.exe') -ArgumentList (ConvertTo-NativeArgument $Path) }
+        catch { Write-Host "  Open it yourself, Windows did not: $(ConvertTo-ConsoleText $_.Exception.Message 150)" -ForegroundColor Yellow }
+    }
+
+    #endregion
+    #region main
+
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  This PC restricts PowerShell (constrained language mode), so PcCheck cannot run.' -ForegroundColor Red; return 1 }
+    if (-not $OnWindows -and -not $TestRoot -and -not $TestBase) { Write-Host '  PcCheck runs on Windows only.' -ForegroundColor Red; return 1 }
+    if ($Ref -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' -or $Ref.Contains('..')) { Write-Host '  -Ref must be the name of a branch, tag or commit.' -ForegroundColor Red; return 1 }
+    $known = @(@('None') + $Games | Where-Object { $_ -eq $Game })
+    if ($known.Count -eq 0) { Write-Host "  Unknown game. Use one of: None, $($Games -join ', ')" -ForegroundColor Red; return 1 }
+
+    $BaseUrl = "https://raw.githubusercontent.com/imluvvr/pcchecker/$Ref"
+    $root = $null
+    if (-not $OnWindows) { if ($TestBase) { $BaseUrl = $TestBase }; $root = $TestRoot }
+    elseif ($SelfPath) {
+        $here = Split-Path $SelfPath -Parent
+        if ((Test-Path -LiteralPath (Join-Path $here 'manifest.json')) -and (Test-Path -LiteralPath (Join-Path $here 'src\native'))) { $root = $here }
+    }
+    if ($OutDir) { try { $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir) } catch { Write-Host "  -OutDir is not a usable folder: $OutDir" -ForegroundColor Red; return 1 } }
+    else { $OutDir = Get-DefaultOutDir }
+    $Settings = @{ Unattended = [bool]$Unattended; Game = $known[0]; OutDir = $OutDir; Browsers = -not $SkipBrowsers; Files = -not $SkipFiles; Deep = [bool]$DeepSignatures }
+
+    $protocol = [Net.ServicePointManager]::SecurityProtocol
+    $connections = [Net.ServicePointManager]::DefaultConnectionLimit
+    $cultures = [Globalization.CultureInfo]::DefaultThreadCurrentCulture, [Globalization.CultureInfo]::DefaultThreadCurrentUICulture
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+        [Net.ServicePointManager]::DefaultConnectionLimit = 8
+
+        if ($OnWindows) {
+            $why = Get-RelaunchReason $PSVersionTable.PSEdition ([Environment]::Is64BitProcess) ([Environment]::Is64BitOperatingSystem) (Test-Administrator)
+            if ($why) {
+                if ($Relaunched -ge 3) { Write-Host '  PcCheck needs 64-bit Windows PowerShell 5.1 with administrator rights and could not start it.' -ForegroundColor Red; return 1 }
+                # The folder is passed on because the administrator may be another account with another Documents folder.
+                $options = [ordered]@{
+                    Unattended = [bool]$Unattended; Game = $Settings.Game; OutDir = $Settings.OutDir; NoOpen = [bool]$NoOpen; SkipFiles = [bool]$SkipFiles
+                    SkipBrowsers = [bool]$SkipBrowsers; DeepSignatures = [bool]$DeepSignatures; Ref = $Ref; Relaunched = $Relaunched + 1
+                }
+                return (Invoke-Relaunch $why $options)
+            }
+            if (-not [Environment]::Is64BitOperatingSystem) { Write-Host '  PcCheck needs 64-bit Windows.' -ForegroundColor Red; return 1 }
+            $net = 0; try { $net = [int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release } catch { $net = 0 }
+            if ($PSVersionTable.PSVersion.Major -lt 5 -or $net -lt 461808) { Write-Host '  PcCheck needs Windows 10 version 1809 or later (PowerShell 5.1, .NET Framework 4.7.2).' -ForegroundColor Red; return 1 }
+        }
+        # Numbers and dates must not change with the language of the PC, on threads started from here on either.
+        [Globalization.CultureInfo]::DefaultThreadCurrentCulture = $Culture
+        [Globalization.CultureInfo]::DefaultThreadCurrentUICulture = $Culture
+
+        if ($Settings.Unattended) {
+            Get-NoticeLines $Settings | ForEach-Object { Write-Host $_ -ForegroundColor Gray }
+            try { $done = Invoke-Scan $Settings $root $BaseUrl }
+            catch { Write-Host "`n  The check could not be completed: $(ConvertTo-ConsoleText (Get-ErrorText $_.Exception))" -ForegroundColor Red; return 2 }
+            Show-Result $done $false
+            if (-not $NoOpen) { Open-Report $done.Path }
+            return 0
+        }
+
+        $redirected = $false; try { $redirected = $Host.Name -eq 'ConsoleHost' -and [Console]::IsInputRedirected } catch { $redirected = $false }
+        if ($redirected) { Write-Host '  There is no keyboard to answer the menu with. Use -Unattended if the owner of this PC has agreed to the check.' -ForegroundColor Red; return 1 }
+        while (Show-MainMenu $Settings) {
+            if (-not (Confirm-Scan $Settings)) { continue }
+            Show-Header 'Scanning'
+            try {
+                $done = Invoke-Scan $Settings $root $BaseUrl
+                Show-Result $done $true
+                if (-not $NoOpen) { Open-Report $done.Path }
+                $done = $null
+            }
+            catch { Write-Host "`n  The check could not be completed: $(ConvertTo-ConsoleText (Get-ErrorText $_.Exception))" -ForegroundColor Red }
+            Show-Footer
+            Wait-AnyKey 'Press any key to continue...'
+        }
+        Show-ExitScreen
+        return 0
+    }
+    finally {
+        [Net.ServicePointManager]::SecurityProtocol = $protocol
+        [Net.ServicePointManager]::DefaultConnectionLimit = $connections
+        [Globalization.CultureInfo]::DefaultThreadCurrentCulture = $cultures[0]
+        [Globalization.CultureInfo]::DefaultThreadCurrentUICulture = $cultures[1]
+    }
+
+    #endregion
+} } finally { $env:PSModulePath = $pcCheckModules }
+
+# PowerShell waits for a hung collector before it closes. Do not wait in a process that was started only for this check.
+if ([AppDomain]::CurrentDomain.GetData('PcCheck.Stuck')) {
+    $pcCheckLine = [Environment]::GetCommandLineArgs() -join ' '
+    if ($Relaunched -gt 0 -or (({ }).File -and $pcCheckLine.Contains([IO.Path]::GetFileName(({ }).File)) -and $pcCheckLine -notmatch '-noexit')) { [Environment]::Exit([int](@($pcCheckExit)[-1])) }
 }
-
-#endregion
-#region Validation Functions
-
-function Test-SuspiciousSerialNumber {
-	param([string]$serial)
-	
-	if ([string]::IsNullOrWhiteSpace($serial)) {
-		return $true
-	}
-	
-	foreach ($pattern in $global:suspiciousSerialPatterns) {
-		if ($serial -match $pattern) {
-			return $true
-		}
-	}
-	
-	return $false
-}
-
-function Test-HardwareIDMatch {
-	param(
-		[string]$manufacturerCode,
-		[array]$hardwareIDs
-	)
-	
-	if (-not $manufacturerCode -or -not $hardwareIDs) {
-		return $false
-	}
-	
-	# Check if manufacturer has known patterns
-	if (-not $global:hardwareIDPatterns.ContainsKey($manufacturerCode)) {
-		return $true # Unknown manufacturer, can't validate
-	}
-	
-	$expectedPatterns = $global:hardwareIDPatterns[$manufacturerCode]
-	
-	foreach ($hwid in $hardwareIDs) {
-		foreach ($pattern in $expectedPatterns) {
-			if ($hwid -match [regex]::Escape($pattern)) {
-				return $true # Found matching pattern
-			}
-		}
-	}
-	
-	return $false # No matching patterns found
-}
-
-function Get-PNPIDFromOnlineDatabase {
-	param([string]$manufacturerCode)
-	
-	if ([string]::IsNullOrWhiteSpace($manufacturerCode) -or $manufacturerCode.Length -ne 3) {
-		return $null
-	}
-	
-	try {
-		# Query online PNP ID database
-		$url = "https://uefi.org/PNP_ACPI_Registry"
-		$response = Invoke-WebRequest -Uri $url -TimeoutSec 5 -UseBasicParsing -ErrorAction SilentlyContinue
-		
-		if ($response.Content -match "$manufacturerCode.*?([A-Za-z0-9\s\(\)\.]+)") {
-			return $matches[1].Trim()
-		}
-	}
-	catch {
-		# Silently fail - online lookup is optional
-	}
-	
-	return $null
-}
-
-function Test-DisplayCoherence {
-	param(
-		[string]$manufacturerCode,
-		[string]$manufacturerName,
-		[string]$userFriendlyName,
-		[string]$productCode,
-		[array]$hardwareIDs
-	)
-	
-	$issues = @()
-	
-	# Check 1: Manufacturer code vs friendly name mismatch
-	if ($userFriendlyName -and $manufacturerName -ne "Unknown") {
-		$nameLower = $userFriendlyName.ToLower()
-		$mfgNameLower = $manufacturerName.ToLower()
-		
-		# Extract brand names for comparison
-		$knownBrands = @("dell", "samsung", "lg", "acer", "asus", "benq", "hp", "aoc", 
-			"viewsonic", "philips", "iiyama", "msi", "lenovo", "sony", "nec",
-			"eizo", "panasonic", "apple", "insignia")
-		
-		$brandInName = $knownBrands | Where-Object { $nameLower -match $_ }
-		$brandInMfg = $knownBrands | Where-Object { $mfgNameLower -match $_ }
-		
-		if ($brandInName -and $brandInMfg -and ($brandInName -ne $brandInMfg)) {
-			$issues += "Name/Manufacturer Mismatch"
-		}
-	}
-	
-	# Check 2: Hardware ID validation
-	if ($hardwareIDs -and $manufacturerCode) {
-		if (-not (Test-HardwareIDMatch -manufacturerCode $manufacturerCode -hardwareIDs $hardwareIDs)) {
-			$issues += "Hardware ID Mismatch"
-		}
-	}
-	
-	# Check 3: Product code validation (should not be empty for real displays)
-	if ([string]::IsNullOrWhiteSpace($productCode)) {
-		$issues += "Missing Product Code"
-	}
-	
-	return $issues
-}
-
-#endregion
-#region UI Sections
-
-function Show-MainMenu {
-	param (
-		[string]$ErrorMessage = $null
-	)
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Windows OS Deep Scan ========" -Color DarkRed
-	Write-Host
-	Write-SelectedGame -HideType
-	Write-HostCenter "Output Path: $global:storagePath" -Color DarkCyan
-	Write-Host
-	if ($ErrorMessage) {
-		Write-HostCenter "$ErrorMessage" -Color Red
-		Write-Host
-	}
-	Write-HostCenter "1) Start Scan" -Color DarkGreen
-	Write-HostCenter "2) Scan Settings" -Color DarkGreen
-	Write-HostCenter "3) Open Scans Folder" -Color DarkGreen
-	Write-Host
-	Write-HostCenter "Esc) Exit Program" -Color DarkGreen
-	Write-Host "`n"
-	if ($global:gameSupport.Testing.Contains($global:selectedGame)) {
-		Write-HostCenter "- $global:selectedGame Support is in Testing -" -Color Yellow
-		if ($global:gameSupport.Soon.Contains($global:selectedGame)) {
-			Write-HostCenter "- Full Support Coming Soon... -" -Color Yellow
-		}
-		Write-Host "`n"
-	}
-	elseif ($global:gameSupport.Minimal.Contains($global:selectedGame)) {
-		Write-HostCenter "- Support is Minimal for $global:selectedGame -" -Color Red
-		Write-HostCenter "- Selecting it will result in little to no differences in Scan Results -" -Color Red
-		Write-Host "`n"
-	}
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	$selection = Wait-ForInput
-	switch ($selection) {
-		49 {
-			New-OutputFile
-			switch ($global:selectedGame) {
-				"None" {
-					if (Show-ConfirmNoGameScan) { Start-BasicScan }
-				}
-				Default {
-					Start-GameScan
-				}
-			}
-		}
-		50 {
-			Show-ScanSettingsMain
-		}
-		51 {
-			Start-Process $global:storagePath
-		}
-		27 {
-			Show-ExitScreen
-			Exit
-		}
-		Default {
-			Show-MainMenu -ErrorMessage "That is not a valid option!"
-		}
-	}
-}
-
-function Show-ConfirmNoGameScan {
-	param (
-		[string]$ErrorMessage = $null
-	)
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Confirmation Prompt ========" -Color DarkRed
-	Write-Host
-	Write-HostCenter "You have not selected a game!" -Color DarkCyan
-	Write-HostCenter "Are you sure you want to start the scan?" -Color DarkCyan
-	Write-Host
-	Write-HostCenter "1) Yes" -Color DarkGreen
-	Write-HostCenter "2) No " -Color DarkGreen
-	Write-Host "`n"
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	$selection = Wait-ForInput
-	switch ($selection) {
-		49 {
-			return $true
-		}
-		50 {
-			return $false
-		}
-		Default {
-			Show-ConfirmNoGameScan -ErrorMessage "That is not a valid option!"
-		}
-	}
-}
-
-function Show-ScanSettingsMain {
-	param (
-		[string]$ErrorMessage = $null
-	)
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Scan Settings ========" -Color DarkRed
-	Write-Host
-	Write-SelectedGame
-	Write-HostCenter "Output Path: $global:storagePath" -Color DarkCyan
-	Write-Host
-	if ($ErrorMessage) {
-		Write-HostCenter "$ErrorMessage" -Color Red
-		Write-Host
-	}
-	Write-HostCenter "1) Select Game" -Color DarkGreen
-	Write-HostCenter "2) Select Output Path" -Color DarkGreen
-	Write-HostCenter "3) Advanced Scan Settings" -Color DarkGreen
-	Write-Host
-	Write-HostCenter "Esc) Back" -Color DarkGreen
-	Write-Host "`n"
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	$selection = Wait-ForInput
-	switch ($selection) {
-		49	{ Show-ScanSettingsGameSelect }
-		50	{
-			$folderBrowser = New-Object System.Windows.Forms.FolderBrowserDialog
-			$folderBrowser.Description = "Select a folder"
-			$folderBrowser.ShowNewFolderButton = $true
-			if ($folderBrowser.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-				$global:storagePath = $folderBrowser.SelectedPath
-			}
-			Show-ScanSettingsMain
-		}
-		51 { Show-ScanSettingsAdvanced }
-		27	{ Show-MainMenu }
-		Default {
-			Show-ScanSettingsMain -ErrorMessage "That is not a valid option!"
-		}
-	}
-}
-
-function Show-ScanSettingsAdvanced {
-	param (
-		[string]$ErrorMessage = $null
-	)
-
-	if ($global:scanSettings.BrowserScan) { $bscan = "ON" }
-	else { $bscan = "OFF" }
-	if ($global:scanSettings.FileScan) { $fscan = "ON" }
-	else { $fscan = "OFF" }
-
-	$sln = @(
-		"1) $bscan | Browser Downloads Scan",
-		"2) $fscan | File System Scan"
-	)
-	$lng = 0
-	foreach ($l in $sln) { if ($l.Length -gt $lng) { $lng = $l.Length } }
-	$lng += [Math]::Floor($lng / 15)
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Advanced Scan Settings ========" -Color DarkRed
-	Write-Host
-	Write-SelectedGame
-	Write-HostCenter "Output Path: $global:storagePath" -Color DarkCyan
-	Write-Host
-	if ($ErrorMessage) {
-		Write-HostCenter "$ErrorMessage" -Color Red
-		Write-Host
-	}
-	Write-HostCenter $sln[0] -Color DarkGreen -Buffer ($lng - $sln[0].Length)
-	Write-HostCenter $sln[1] -Color DarkGreen -Buffer ($lng - $sln[1].Length)
-	Write-Host
-	Write-HostCenter "Esc) Back" -Color DarkGreen
-	Write-Host "`n"
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	$selection = Wait-ForInput
-	switch ($selection) {
-		49	{
-			$global:scanSettings.BrowserScan = (-not $global:scanSettings.BrowserScan)
-		}
-		50	{
-			$global:scanSettings.FileScan = (-not $global:scanSettings.FileScan)
-		}
-		27	{ Show-ScanSettingsMain }
-		Default {
-			Show-ScanSettingsAdvanced -ErrorMessage "That is not a valid option!"
-		}
-	}
-	Show-ScanSettingsAdvanced
-}
-
-function Show-ScanSettingsGameSelect {
-	param (
-		[string]$ErrorMessage = $null
-	)
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Scan Settings ========" -Color DarkRed
-	Write-Host
-	Write-SelectedGame
-	Write-Host
-	if ($ErrorMessage) {
-		Write-HostCenter "$ErrorMessage" -Color Red
-		Write-Host
-	}
-	Write-HostCenter "1) Rainbow Six Siege" -Color DarkGreen
-	Write-HostCenter "2) Counter Strike" -Color DarkGreen
-	Write-HostCenter "3) Call of Duty: Black Ops 6" -Color DarkGreen
-	Write-HostCenter "4) Fortnite" -Color DarkGreen
-	Write-HostCenter "5) FiveM" -Color DarkGreen
-	Write-HostCenter "6) Escape from Tarkov" -Color DarkGreen
-	Write-HostCenter "7) Marvel Rivals" -Color DarkGreen
-	Write-HostCenter "8) Valorant" -Color DarkGreen
-	Write-HostCenter "9) Apex Legends" -Color DarkGreen
-	Write-HostCenter "0) None" -Color DarkGreen
-	Write-Host
-	Write-HostCenter "Esc) Back" -Color DarkGreen
-	Write-Host "`n"
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	$selection = Wait-ForInput
-	switch ($selection) {
-		48	{ $global:selectedGame = "None" }
-		49	{ $global:selectedGame = "Rainbow Six Siege" }
-		50	{ $global:selectedGame = "Counter Strike" }
-		51	{ $global:selectedGame = "Call of Duty: Black Ops 6" }
-		52	{ $global:selectedGame = "Fortnite" }
-		53	{ $global:selectedGame = "FiveM" }
-		54	{ $global:selectedGame = "Escape from Tarkov" }
-		55	{ $global:selectedGame = "Marvel Rivals" }
-		56	{ $global:selectedGame = "Valorant" }
-		57	{ $global:selectedGame = "Apex Legends" }
-		27	{ Show-ScanSettingsMain }
-		Default	{ Show-ScanSettingsGameSelect -ErrorMessage "That is not a valid option!" }
-	}
-	Show-ScanSettingsMain
-}
-
-function Show-EndScanScreen {
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Scan Complete ========" -Color DarkRed
-	Write-Host
-
-	# Collect and display suspicious findings summary
-	$suspiciousFiles = @()
-	$suspiciousDrivers = @()
-	$suspiciousDisplays = @()
-	$cheatExecutables = @()
-
-	# Extract cheat executables (avoid duplicates and registry suffixes)
-	if ($global:outputLines.ContainsKey("exe")) {
-		$seenExes = @{}
-		$seenBasePaths = @{}
-		foreach ($line in $global:outputLines["exe"]) {
-			if ($line -notmatch "^======" -and $line.Trim() -ne "") {
-				# Remove registry suffixes like .FriendlyAppName, .ApplicationCompany, etc.
-				$cleanedLine = $line -replace '\.(FriendlyAppName|ApplicationCompany|Publisher)$', ''
-				
-				# Only add if we haven't seen this base path
-				if (-not $seenBasePaths.ContainsKey($cleanedLine)) {
-					$cheatExecutables += $cleanedLine
-					$seenBasePaths[$cleanedLine] = $true
-				}
-			}
-		}
-	}
-
-	# Extract suspicious files (avoid duplicates and registry suffixes)
-	if ($global:outputLines.ContainsKey("suspicious")) {
-		$seenSusp = @{}
-		$seenBasePaths = @{}
-		foreach ($line in $global:outputLines["suspicious"]) {
-			if ($line -notmatch "^======" -and $line.Trim() -ne "") {
-				# Remove registry suffixes
-				$cleanedLine = $line -replace '\.(FriendlyAppName|ApplicationCompany|Publisher)$', ''
-				
-				# Only add if we haven't seen this base path
-				if (-not $seenBasePaths.ContainsKey($cleanedLine)) {
-					$suspiciousFiles += $cleanedLine
-					$seenBasePaths[$cleanedLine] = $true
-				}
-			}
-		}
-	}
-
-	# Extract DMA drivers (avoid duplicates and info messages)
-	if ($global:outputLines.ContainsKey("dma_drivers")) {
-		$seenDrivers = @{}
-		foreach ($line in $global:outputLines["dma_drivers"]) {
-			if ($line -match "^\[" -and $line -notmatch "^======") {
-				if (-not $seenDrivers.ContainsKey($line)) {
-					$suspiciousDrivers += $line
-					$seenDrivers[$line] = $true
-				}
-			}
-		}
-	}
-
-	# Extract suspicious displays (avoid duplicates) - only those with FLAGS
-	if ($global:outputLines.ContainsKey("display")) {
-		$seenDisplays = @{}
-		foreach ($line in $global:outputLines["display"]) {
-			if ($line -match "FLAGS:") {
-				if (-not $seenDisplays.ContainsKey($line)) {
-					$suspiciousDisplays += $line
-					$seenDisplays[$line] = $true
-				}
-			}
-		}
-	}
-
-	# Display summary
-	$totalFindings = $cheatExecutables.Count + $suspiciousFiles.Count + $suspiciousDrivers.Count + $suspiciousDisplays.Count
-
-	if ($totalFindings -gt 0) {
-		Write-HostCenter "WARNING: SUSPICIOUS FINDINGS SUMMARY" -Color Yellow -Bold
-		Write-Host
-
-		if ($cheatExecutables.Count -gt 0) {
-			Write-HostCenter "Known Cheat Executables Found: $($cheatExecutables.Count)" -Color Red -Bold
-			foreach ($exe in ($cheatExecutables | Select-Object -First 5)) {
-				$displayExe = if ($exe.Length -gt 80) { $exe.Substring(0, 77) + "..." } else { $exe }
-				Write-HostCenter "  - $displayExe" -Color Red
-			}
-			if ($cheatExecutables.Count -gt 5) {
-				Write-HostCenter "  ... and $($cheatExecutables.Count - 5) more" -Color DarkRed
-			}
-			Write-Host
-		}
-
-		if ($suspiciousFiles.Count -gt 0) {
-			Write-HostCenter "Suspicious Files Found: $($suspiciousFiles.Count)" -Color Yellow -Bold
-			foreach ($file in ($suspiciousFiles | Select-Object -First 5)) {
-				$displayFile = if ($file.Length -gt 80) { $file.Substring(0, 77) + "..." } else { $file }
-				Write-HostCenter "  - $displayFile" -Color Yellow
-			}
-			if ($suspiciousFiles.Count -gt 5) {
-				Write-HostCenter "  ... and $($suspiciousFiles.Count - 5) more" -Color DarkYellow
-			}
-			Write-Host
-		}
-
-		if ($suspiciousDrivers.Count -gt 0) {
-			Write-HostCenter "DMA/Communications Drivers Found: $($suspiciousDrivers.Count)" -Color Magenta -Bold
-			foreach ($driver in $suspiciousDrivers) {
-				$displayDriver = if ($driver.Length -gt 80) { $driver.Substring(0, 77) + "..." } else { $driver }
-				Write-HostCenter "  - $displayDriver" -Color Magenta
-			}
-			Write-Host
-		}
-
-		if ($suspiciousDisplays.Count -gt 0) {
-			Write-HostCenter "Suspicious Displays Found: $($suspiciousDisplays.Count)" -Color Cyan -Bold
-			foreach ($display in $suspiciousDisplays) {
-				$displayDisp = if ($display.Length -gt 80) { $display.Substring(0, 77) + "..." } else { $display }
-				Write-HostCenter "  - $displayDisp" -Color Cyan
-			}
-			Write-Host
-		}
-
-		Write-HostCenter "Total Suspicious Items: $totalFindings" -Color Red -Bold
-		Write-Host
-	}
- else {
-		Write-HostCenter "No Suspicious Items Detected" -Color Green -Bold
-		Write-Host
-	}
-
-	Write-HostCenter "Full Scan Results: $global:outputFile" -Color DarkCyan
-	Write-Host
-	Write-HostCenter "======== Written by @imluvvr on X ========" -Color DarkRed
-
-	Write-Host "`n"
-	Write-HostCenter "Press any key to continue..." -Color DarkGray
-
-	Wait-ForInput
-}
-
-function Show-ExitScreen {
-	Clear-Host
-	Write-Host
-	Write-HostCenter "======== Windows OS Deep Scan ========" -Color DarkRed
-	Write-Host
-	Write-HostCenter "Main Developer: @imluvvr on X" -Color DarkCyan
-	Write-HostCenter "BIOS Info Detections: @ScaRMR6 on X" -Color DarkCyan
-	Write-Host
-	Write-HostCenter "======== Program Exited ========" -Color DarkRed
-	Write-Host
-	Start-Sleep -Seconds 4
-	Clear-Host
-}
-
-#endregion
-
-#region Utility
-function Clear-CurrentLine {
-	Write-Host ("`r" + (" " * ([console]::WindowWidth - 1)) + "`r") -NoNewline
-}
-
-function Write-HostCenter { 
-	param(
-		[switch]$Bold,
-		[switch]$NoNewline,
-		$Message,
-
-		[int]$Buffer = 0,
-
-		[ConsoleColor]$Color = "White",
-		[ConsoleColor]$Background = ($Host.UI.RawUI.BackgroundColor)
-
-	) 
-
-	$lines = ($Message -split "`n")
-
-	if ($lines.Length -gt 1) {
-		foreach ($line in $lines) {
-			Write-HostCenter "$line" -Buffer $Buffer -Color $Color -Background $Background
-		}
-		return
-	}
-
-	$originalFg = $Host.UI.RawUI.ForegroundColor
-	$originalBg = $Host.UI.RawUI.BackgroundColor
-
-	$Host.UI.RawUI.BackgroundColor = $Background
-	$Host.UI.RawUI.ForegroundColor = $Color
-
-	if ($Bold) {
-		$esc = [char]27
-		$boldOn = "${esc}[1m"
-		$reset = "${esc}[0m"
-		if ($NoNewline) {
-			Write-Host "$boldOn$("{0}{1}" -f (' ' * (([Math]::Max(0, $Host.UI.RawUI.BufferSize.Width / 2) - [Math]::Floor(($Message.Length + $Buffer) / 2)))), $Message)$reset" -NoNewline
-		}
-		else {
-			Write-Host "$boldOn$("{0}{1}" -f (' ' * (([Math]::Max(0, $Host.UI.RawUI.BufferSize.Width / 2) - [Math]::Floor(($Message.Length + $Buffer) / 2)))), $Message)$reset" 
-		}
-	}
-	else {
-		if ($NoNewline) {
-			Write-Host ("{0}{1}" -f (' ' * (([Math]::Max(0, $Host.UI.RawUI.BufferSize.Width / 2) - [Math]::Floor(($Message.Length + $Buffer) / 2)))), $Message) -NoNewline
-		}
-		else {
-			Write-Host ("{0}{1}" -f (' ' * (([Math]::Max(0, $Host.UI.RawUI.BufferSize.Width / 2) - [Math]::Floor(($Message.Length + $Buffer) / 2)))), $Message)
-		}
-	}
-	$Host.UI.RawUI.ForegroundColor = $originalFg
-	$Host.UI.RawUI.BackgroundColor = $originalBg
-}
-
-function Set-WindowSize {
-	param (
-		[Parameter(Mandatory = $true)]
-		[int]$Width,
-
-		[Parameter(Mandatory = $true)]
-		[int]$Height
-	)
-
-	try {
-		$console = $Host.UI.RawUI
-		# Adjust buffer size if needed
-		$bufferSize = $console.BufferSize
-		$bufferSize.Width = $Width
-		$bufferSize.Height = $Height
-		$console.BufferSize = $bufferSize
-
-		# Set window size
-		$newSize = $console.WindowSize
-		$newSize.Width = $Width
-		$newSize.Height = $Height
-		$console.WindowSize = $newSize
-	}
-	catch {
-	}
-}
-
-function Write-SelectedGame {
-	param (
-		[switch]$HideType
-	)
-
-	$extraBuffer = 0
-	switch ($true) {
-		($global:gameSupport.Full.Contains($global:selectedGame)) {
-			Write-HostCenter "Game Selected: $global:selectedGame" -Color Green -NoNewline
-		}
-		($global:gameSupport.Testing.Contains($global:selectedGame)) {
-			if (-not $HideType) {
-				Write-HostCenter "Game Selected: $global:selectedGame (Testing)" -Color Yellow -NoNewline
-				$extraBuffer += (" (Testing)".Length)
-			}
-			else {
-				Write-HostCenter "Game Selected: $global:selectedGame" -Color Yellow -NoNewline
-			}
-		}
-		($global:gameSupport.Minimal.Contains($global:selectedGame)) {
-			if (-not $HideType) {
-				Write-HostCenter "Game Selected: $global:selectedGame (Minimal)" -Color Red -NoNewline
-				$extraBuffer += (" (Minimal)".Length)
-			}
-			else {
-				Write-HostCenter "Game Selected: $global:selectedGame" -Color Red -NoNewline
-			}
-		}
-		Default	{ Write-HostCenter "Game Selected: $global:selectedGame" -Color DarkCyan -NoNewline }
-	}
-	Write-Host "`r" -NoNewline
-	if ($global:selectedGame.Length -le 7) { $extraBuffer += 1 }
-	Write-HostCenter "Game Selected:" -Color DarkCyan -Buffer ($global:selectedGame.Length + [Math]::Floor($global:selectedGame.Length / 15) + $extraBuffer)
-}
-
-function Convert-ROT13 {
-	param (
-		[string]$InputString
-	)
-
-	return ($InputString.ToCharArray() | ForEach-Object {
-			$c = [int][char]$_
-			if ($c -ge 65 -and $c -le 90) {
-				[char](65 + (($c - 65 + 13) % 26))
-			}
-			elseif ($c -ge 97 -and $c -le 122) {
-				[char](97 + (($c - 97 + 13) % 26))
-			}
-			else {
-				$_
-			}
-		}) -join ''
-}
-
-function New-OutputFile {
-	if (-not (Test-Path $global:storagePath)) {
-		New-Item -ItemType Directory -Path "$global:storagePath" -Force
-	}
-	$global:outputFile = "$global:storagePath\pc_check_$(Get-Date -Format 'yyyy-MM-dd-HH-mm-ss').txt"
-
-	if (Test-Path $global:outputFile) {
-		Remove-Item $global:outputFile
-	}
-
-	$global:outputLines["header"] = @(
-		"========================================",
-		"PC Name: $env:COMPUTERNAME", 
-		"User Name: $env:USERNAME",
-		"`nGame Selected: $global:selectedGame", 
-		"`nPC Check Started: $(Get-Date -Format 'yyyy-MM-dd @ HH:mm:ss')", 
-		"Full Internal File Scan + Hardware Scan", 
-		"========================================"
-	)
-}
-
-function Write-OutputFile {
-	$global:outputLines["footer"] = @(
-		"`n========================================",
-		"Scan Completed: $(Get-Date -Format 'yyyy-MM-dd @ HH:mm:ss')",
-		"",
-		"Written by @imluvvr on X"
-	)
-
-	foreach ($line in $global:outputLines["header"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	# GAME WRITES
-
-	if ($global:outputLines.ContainsKey("r6")) {
-		foreach ($line in $global:outputLines["r6"]) {
-			Add-Content -Path $global:outputFile -Value $line
-		}
-	}
-
-	if ($global:outputLines.ContainsKey("cs")) {
-		foreach ($line in $global:outputLines["cs"]) {
-			Add-Content -Path $global:outputFile -Value $line
-		}
-	}
-
-	# SUSPICIOUS FILE WRITES
-
-	if ($global:outputLines.ContainsKey("exe")) {
-		foreach ($line in $global:outputLines["exe"]) {
-			Add-Content -Path $global:outputFile -Value $line
-		}
-	}
-	
-	if ($global:outputLines.ContainsKey("suspicious")) {
-		foreach ($line in $global:outputLines["suspicious"]) {
-			Add-Content -Path $global:outputFile -Value $line
-		}
-	}
-
-	# DMA DRIVER SCAN WRITES
-
-	if ($global:outputLines.ContainsKey("dma_drivers")) {
-		foreach ($line in $global:outputLines["dma_drivers"]) {
-			Add-Content -Path $global:outputFile -Value $line
-		}
-	}
-
-	# BASE SCAN WRITES
-
-	foreach ($line in $global:outputLines["registry"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["prefetch"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["browser"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["sys"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["display"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["net"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["network"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["device"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["pcie"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["motherboard"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["bios"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["firmware"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-
-	foreach ($line in $global:outputLines["footer"]) {
-		Add-Content -Path $global:outputFile -Value $line
-	}
-}
-
-function Invoke-EndScan {
-	Write-OutputFile
-	Show-EndScanScreen
-
-	Invoke-Item -Path $global:outputFile
-}
-
-function Get-BaseNameWithoutExe {
-	param (
-		[string]$InputString,
-		[int]$Buffer = 0
-	)
-
-	$exeIndex = $InputString.ToLower().IndexOf(".exe")
-	if ($exeIndex -ge 0) {
-		$InputString = $InputString.Substring(0, $exeIndex + $Buffer)
-	}
-
-	$parts = $InputString -split '[\\/]' | Where-Object { $_ -ne '' }
-	return $parts[-1]
-}
-
-function Show-CustomProgress {
-	param (
-		[int64]$current,
-		[int64]$total,
-		[string]$prefix = "",
-		[int]$barLength = 40,
-		[System.ConsoleColor]$Color = "White"
-	)
-
-	if ($total -eq 0) { $total = 1 } 
-
-	$percent = [math]::Round(($current / $total) * 100)
-	$filledLength = [math]::Floor(($current / $total) * $barLength)
-    
-	$fillChar = '|'
-	$emptyChar = '-'
-
-	$bar = ($fillChar * $filledLength).PadRight($barLength, $emptyChar[0])
-	$line = "$prefix [$bar] $percent%"
-
-	Clear-CurrentLine
-	Write-HostCenter "$line" -Color $Color -NoNewline
-}
-
-function Test-ContainsValidWord {
-	param (
-		[string]$name,
-		[System.Collections.Generic.HashSet[string]]$wordSet
-	)
-
-	for ($i = 0; $i -lt $name.Length; $i++) {
-		for ($j = $i + 3; $j -le $name.Length; $j++) {
-			$substring = $name.Substring($i, $j - $i)
-			if ($wordSet.Contains($substring)) {
-				return $true
-			}
-		}
-	}
-
-	return $false
-}
-
-function Get-SuspiciousFiles {
-	$files = @()
-	$fdict = @(
-		"fsquirt", "wmplayer", "vslauncher", "discord", "control", "netplwiz", "powershell", "nvcplui", "pickerhost", "chipset", "cleanmgr", "spotify", "steam", "adobe", "ubisoft",
-		"fabfilter", "waves", "valhalla", "antares", "waveslicenseengine", "sysinternals", "bundle", "minecraft", "getintopc", "autotune", "total",
-		"microsoft", "windows", "nvidia", "intel", "amd", "google", "chrome", "firefox", "edge", "opera", "brave",
-		"office", "word", "excel", "powerpoint", "outlook", "onenote", "teams", "onedrive", "skype",
-		"visualstudio", "vscode", "jetbrains", "pycharm", "intellij", "rider", "webstorm", "phpstorm",
-		"photoshop", "illustrator", "premiere", "aftereffects", "lightroom", "audition", "animate", "dreamweaver",
-		"ableton", "cubase", "flstudio", "logic", "protools", "reaper", "reason", "studio", "fruity",
-		"serum", "massive", "omnisphere", "nexus", "sylenth", "spire", "dune", "pigments", "vital",
-		"kontakt", "komplete", "reaktor", "battery", "maschine", "traktor", "guitar", "keyscape",
-		"blender", "maya", "max", "cinema4d", "houdini", "zbrush", "substance", "unreal", "unity",
-		"obs", "streamlabs", "xsplit", "voicemeeter", "audacity", "davinci", "resolve", "vegas", "camtasia",
-		"wemod", "easyanticheat", "battleye", "vanguard", "faceit", "ricochet", "uploader", "crs-uploader", "cheatengine", "cheatengine64", "cheat engine",
-		"throwback"
-	)
-	$falsePositives = @{}
-	$adict = @(
-		"loader", "dma", "client", "cheat", "launcher", "ring1", "klar", "lethal", "cheatarmy", 'aqua', 'arctic'
-	)
-	$alwaysFlag = @{}
-	foreach ($entry in $fdict) {
-		$falsePositives[$entry.ToLower()] = $true
-	}
-	foreach ($entry in $adict) {
-		$alwaysFlag[$entry.ToLower()] = $true
-	}
-	switch ($global:selectedGame) {
-		"Rainbow Six Siege" {
-			foreach ($entry in @(
-					"bun", "demoncore", "crusader", "tomware", "hydro", "goldcore", "mojo", 'dogo', 'hex', 'perc', 'kraken', 'inferno', 'frost', 'aptitude',
-					"phantom", "overlay", "aimex", "engineowning", "iwantcheats", "battlelog", "artificialaiming", "skycheats", "privatecheatz",
-					"securecheats", "unknowncheats", "systemcheats", "aimgods", "elitepvpers", "interium",
-					"injector", "external", "internal", "bypass", "spoofer"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Counter Strike" {
-			foreach ($entry in @(
-					"predator", "plague", "passathook", "osiris", "gamesense", "aimware", "onetap", "neverlose",
-					"primordial", "fatality", "inuria", "legendware", "nixware", "interium", "phantom", "overlay",
-					"skycheats", "privatecheatz", "securecheats", "systemcheats", "hvh", "legitbot", "ragebot"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Call of Duty: Black Ops 6" {
-			foreach ($entry in @(
-					"octave", "meta", "zen", "phantom", "overlay", "aimex", "engineowning", "iwantcheats",
-					"skycheats", "privatecheatz", "securecheats", "systemcheats", "aimgods", "cronuszen", "cronus",
-					"battlelog", "artificialaiming", "mod", "menu", "injector", "ricochet"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Fortnite" {
-			foreach ($entry in @(
-					"blurred", "hyper", "dope", "phantom", "overlay", "artificialaiming", "iwantcheats",
-					"skycheats", "privatecheatz", "securecheats", "systemcheats", "softaim", "aimbot",
-					"esp", "wallhack", "radar", "injector", "eac", "battleye"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"FiveM" {
-			foreach ($entry in @("hx")) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Escape from Tarkov" {
-			foreach ($entry in @("eft")) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Marvel Rivals" {
-			foreach ($entry in @("infinity", "predator")) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Valorant" {
-			foreach ($entry in @(
-					"sky", "phantom", "overlay", "skycheats", "privatecheats", "securecheats", "systemcheats",
-					"artificialaiming", "iwantcheats", "vanguard", "bypass", "spoofer", "injector", "external"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-		"Apex Legends" {
-			foreach ($entry in @(
-					"kuno", "phantom", "overlay", "skycheats", "privatecheats", "securecheats", "systemcheats",
-					"artificialaiming", "iwantcheats", "aimgods", "esp", "aimbot", "triggerbot", "eac", "bypass"
-				)) {
-				$alwaysFlag[$entry.ToLower()] = $true
-			}
-		}
-	}
-
-	Write-HostCenter "Downloading Remote Dictionary..." -Color Green
-
-	$dictUrl = "https://raw.githubusercontent.com/dwyl/english-words/master/words_alpha.txt"
-	$tempFile = Join-Path $env:TEMP "words_alpha.txt"
-
-	$req = [System.Net.HttpWebRequest]::Create($dictUrl)
-	$res = $req.GetResponse()
-	$stream = $res.GetResponseStream()
-	$totalBytes = $res.ContentLength
-	$buffer = New-Object byte[] 8192
-	$bytesRead = 0
-
-	$fileStream = [System.IO.File]::Create($tempFile)
-
-	if (-not $fileStream) {
-		Write-HostCenter "Failed to create file stream for $destination" -Color DarkRed -Background Red
-	}
-
-	do {
-		$read = $stream.Read($buffer, 0, $buffer.Length)
-		if ($read -gt 0) {
-			$fileStream.Write($buffer, 0, $read)
-			$bytesRead += $read
-			Show-CustomProgress -current $bytesRead -total $totalBytes -prefix "Downloading" -Color DarkGreen
-		}
-	} while ($read -gt 0)
-
-	$fileStream.Close()
-	$stream.Close()
-	$res.Close()
-	Clear-CurrentLine
-	Write-HostCenter "Dictionary Downloaded`n" -Color Green
-
-	Write-HostCenter "Building Filter Hash..." -Color Green
-	$words = ((Get-Content $tempFile) -split "`n") | Sort-Object Length -Descending
-	$wordSet = [System.Collections.Generic.HashSet[string]]::new()
-	$words | ForEach-Object {
-		if ($_.Length -ge 3) { 
-			$null = $wordSet.Add($_)
-		}
-	}
-	Write-HostCenter "Done!`n" -Color Green
-
-	Write-HostCenter "Sifting Through Files..." -Color Green
-	$i = 0
-	foreach ($filename in $global:foundFiles) {
-		Show-CustomProgress -current $i -total ($global:foundFiles.Length) -Color DarkGreen
-		$i++
-
-		# Skip metadata files - these are not executables
-		if ($filename -match '\.(FriendlyAppName|ApplicationCompany|Publisher)$') {
-			continue
-		}
-		
-		# Skip legitimate anti-cheat and game protection
-		if ($filename -match '(EasyAntiCheat|BattlEye|Vanguard|FACEIT|Ricochet)' -and 
-			$filename -notmatch '(bypass|crack|disable|remov)') {
-			continue
-		}
-		
-		# Skip temp files from legitimate installers in Temp folder with GUID pattern
-		if ($filename -match '\\Temp\\\{[A-F0-9\-]+\}\\.*\.tmp\.exe') {
-			continue
-		}
-		
-		# Skip legitimate game executables in known game directories
-		if ($filename -match '(steamapps\\common|Epic Games|Program Files.*\\Games)\\.*\\(BF2042|DaysGone|Fortnite|.*Game)\.exe') {
-			continue
-		}
-		
-		# Skip crash reporter and uploader tools from game engines
-		if ($filename -match '(crash|error|report|upload).*\.exe' -and 
-			$filename -match '(steamapps|Epic Games|Program Files|ThirdParty|Engine\\Binaries)') {
-			continue
-		}
-
-		$nameOnly = Get-BaseNameWithoutExe -InputString $filename.ToLower()
-
-		$falseFlag = $false
-		foreach ($flagword in $falsePositives.Keys) {
-			if ($nameOnly -like "*$flagword*") {
-				$falseFlag = $true
-				break
-			}
-		}
-		if ($falseFlag) {
-			continue
-		}
-		$foundAlwaysFlag = $false
-		foreach ($flagword in $alwaysFlag.Keys) {
-			if ($nameOnly -like "*$flagword*") {
-				# Skip if it contains known legitimate software patterns
-				if ($nameOnly -like "*fabfilter*" -or $nameOnly -like "*bundle*" -or $nameOnly -like "*waves*" -or 
-					$nameOnly -like "*valhalla*" -or $nameOnly -like "*antares*" -or $nameOnly -like "*sysinternals*") {
-					continue
-				}
-				$foundAlwaysFlag = $true
-				break
-			}
-		}
-		if ($foundAlwaysFlag) {
-			$files = , "$filename" + $files
-			continue
-		}
-		if (Test-ContainsValidWord -name $nameOnly -wordSet $wordSet) {
-			continue
-		}
-
-		if ($nameOnly.Length -lt 6) {
-			continue
-		}
-
-		$charArray = $nameOnly.ToCharArray()
-		$freqs = @{}
-		foreach ($c in $charArray) {
-			if ($freqs.ContainsKey($c)) {
-				$freqs[$c]++
-			}
-			else {
-				$freqs[$c] = 1
-			}
-		}
-		$entropy = 0
-		$entropyMin = 1.5
-		foreach ($freq in $freqs.Values) {
-			$p = $freq / $charArray.Length
-			$entropy += -1 * $p * [Math]::Log($p, 2)
-		}
-
-		if ($entropy -ge $entropyMin) {
-			$files += "$filename"
-		}
-	}
-
-	Clear-CurrentLine
-	Write-HostCenter "Found $($files.Count) Suspicious Files`n" -Color Green
-	
-	if ($files.Count -gt 0) {
-		$global:outputLines["suspicious"] = @("`n======== SUSPICIOUS FILES ========")
-		foreach ($f in $files) {
-			$global:outputLines["suspicious"] += $f
-		}
-	}
-
-	if (Test-Path $tempFile) {
-		Write-HostCenter "Cleaning up temporary dictionary file..." -Color Green
-		Remove-Item $tempFile -Force
-		Write-HostCenter "Done!`n" -Color Green
-	}
-}
-
-function Wait-ForInput {
-	param (
-		[string]$Message = $null,
-		[ConsoleColor]$TextColor = "White"
-	)
-
-	if ($Message) {
-		Write-HostCenter $Message -Color $TextColor
-	}
-	$read = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
-	return ($read.VirtualKeyCode)
-}
-
-function Install-SQLite3 {
-	$global:sqlite3dir = "$env:TEMP\sqlite_temp"
-	$null = Join-Path $global:sqlite3dir "sqlite3.exe"
-	New-Item -ItemType Directory -Force -Path $global:sqlite3dir | Out-Null
-
-	$sqliteUrl = "https://www.sqlite.org/2025/sqlite-tools-win-x64-3490100.zip"
-	$zipPath = Join-Path $global:sqlite3dir "sqlite.zip"
-
-	$req = [System.Net.HttpWebRequest]::Create($sqliteUrl)
-	$res = $req.GetResponse()
-	$stream = $res.GetResponseStream()
-	$totalBytes = $res.ContentLength
-	$buffer = New-Object byte[] 8192
-	$bytesRead = 0
-
-	$fileStream = [System.IO.File]::Create($zipPath)
-
-	if (-not $fileStream) {
-		Write-HostCenter "Failed to create file stream for $zipPath" -Color DarkRed -Background Red
-	}
-
-	do {
-		$read = $stream.Read($buffer, 0, $buffer.Length)
-		if ($read -gt 0) {
-			$fileStream.Write($buffer, 0, $read)
-			$bytesRead += $read
-			Show-CustomProgress -current $bytesRead -total $totalBytes -prefix "Downloading SQLite3..." -Color DarkGreen
-		}
-	} while ($read -gt 0)
-
-	$fileStream.Close()
-	$stream.Close()
-	$res.Close()
-
-	Add-Type -AssemblyName System.IO.Compression.FileSystem
-	[System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $global:sqlite3dir)
-
-	$sqliteExePath = Get-ChildItem -Recurse -Path $global:sqlite3dir -Filter "sqlite3.exe" | Select-Object -First 1
-	Clear-CurrentLine
-	if (-not $sqliteExePath) {
-		Write-HostCenter "Failed to install SQLite3... Skipping Browser Downloads" -Color Red -NoNewline
-		exit 1
-	}
-	$global:sqlite3 = $sqliteExePath.FullName
-	Remove-Item -Path $zipPath -Force
-}
-
-function Invoke-SQLite3Cleanup {
-	Remove-Item -Path $global:sqlite3dir -Recurse -Force
-}
-
-function Get-SHA512Hash {
-	param (
-		[Parameter(Mandatory = $true)][string]$InputString
-	)
-
-	$sha512 = [System.Security.Cryptography.SHA512]::Create()
-	$bytes = [System.Text.Encoding]::UTF8.GetBytes($InputString)
-	$hashBytes = $sha512.ComputeHash($bytes)
-	$hashString = [BitConverter]::ToString($hashBytes) -replace '-', ''
-	return $hashString
-}
-
-#endregion
-
-#region Internal Scan
-# === FUNCTION: Get Execution History from Event Logs ===
-function Get-ExecutionHistoryFromEventLogs {
-	Write-HostCenter "Scanning Windows Security Event Logs (4688)..." -Color Green -Bold
-	try {
-		$events = Get-WinEvent -LogName Security -FilterHashtable @{Id = 4688 } -MaxEvents 1000
-		foreach ($event in $events) {
-			$commandLine = $event.Properties[5].Value
-			if ($commandLine -match "\S+\.exe") {
-				$exePath = $matches[0]
-				$timestamp = $event.TimeCreated
-				$global:outputLines["sys"] += "$exePath, $timestamp"
-				$global:foundFiles += "$exePath"
-			}
-		}
-	}
- catch {
-		$global:outputLines["sys"] += "Failed to read event logs: $_"
-	}
-	Write-HostCenter "`>`> Event log scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Read Prefetch Folder ===
-function Get-ExecutablesFromPrefetch {
-	Write-HostCenter "Scanning Windows Prefetch..." -Color Green -Bold
-	$prefetchDir = "$($ENV:SystemRoot)\Prefetch"
-	if (Test-Path $prefetchDir) {
-		Get-ChildItem -Path $prefetchDir -Filter "*.pf" | ForEach-Object {
-			$exeName = $_.Name -replace "\.pf$", ""
-			$timestamp = $_.CreationTime
-			$global:outputLines["prefetch"] += "$exeName, $timestamp"
-			$global:foundFiles += "$(Get-BaseNameWithoutExe -InputString $exeName -Buffer 4)"
-		}
-	}
- else {
-		$global:outputLines["prefetch"] += "Prefetch folder not found."
-	}
-	Write-HostCenter "`>`> Prefetch scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Read MUI Cache Registry ===
-function Get-ExecutablesFromMuiCache {
-	Write-HostCenter "Scanning MUI Cache Registry..." -Color Green -Bold
-	$keyPath = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"
-	if (Test-Path $keyPath) {
-		$entries = Get-ItemProperty -Path $keyPath
-		foreach ($entry in $entries.PSObject.Properties) {
-			if ($entry.Name -match "\S+\.exe") {
-				$global:outputLines["registry"] += "$($entry.Name)"
-				$global:foundFiles += "$($entry.Name)"
-			}
-		}
-	}
- else {
-		$global:outputLines["registry"] += "MuiCache not found."
-	}
-	Write-HostCenter "`>`> MUI Cache scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Read Executables from AppSwitched ===
-function Get-AppSwitched {
-	Write-HostCenter "Scanning AppSwitched..." -Color Green -Bold
-	$keypath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched"
-
-	if (Test-Path $keypath) {
-		$entries = Get-ItemProperty -Path $keypath
-		foreach ($entry in $entries.PSObject.Properties) {
-			if ($entry.Name -match "\S+\.exe") {
-				$global:outputLines["registry"] += "$($entry.Name)"
-				$global:foundFiles += "$($entry.Name)"
-			}
-		}
-	}
-	else {
-		$global:outputLines["registry"] += "Registry path not found: $keypath"
-	}
-	Write-HostCenter "`>`> AppSwitched scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Read Executables from Registry ===
-function Get-ExecutablesFromRegistry {
-	Write-HostCenter "Scanning Registry for Executables..." -Color Green -Bold
-	$keyPaths = @(
-		"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
-		"HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
-		"HKCU:\Software\Microsoft\Windows\CurrentVersion\Recent"
-	)
-
-	foreach ($key in $keyPaths) {
-		if (Test-Path $key) {
-			$entries = Get-ItemProperty -Path $key
-			foreach ($entry in $entries.PSObject.Properties) {
-				if ($entry.Value -match "\S+\.exe") {
-					$global:outputLines["registry"] += "$($entry.Value)"
-					$global:foundFiles += "$($entry.Value)"
-				}
-			}
-		}
-		else {
-			$global:outputLines["registry"] += "Registry path not found: $key"
-		}
-	}
-	Write-HostCenter "`>`> Registry scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Read Executables from Encoded Registry ===
-function Get-EncodedExecutablesFromRegistry {
-	Write-HostCenter "Scanning Encoded Registry Sectors for Executables..." -Color Green -Bold
-	$keyPaths = @(
-		"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count",
-		"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}\Count"
-	)
-
-	foreach ($key in $keyPaths) {
-		if (Test-Path $key) {
-			$entries = Get-ItemProperty -Path $key
-			foreach ($entry in $entries.PSObject.Properties) {
-				$decodedEntry = Convert-ROT13 -InputString "$($entry.Name)"
-				if ($decodedEntry -match "\S+\.exe") {
-					$global:outputLines["registry"] += "$($decodedEntry)"
-					$global:foundFiles += "$($decodedEntry)"
-				}
-			}
-		}
-		else {
-			$global:outputLines["registry"] += "Registry path not found: $key"
-		}
-	}
-	Write-HostCenter "`>`> Encoded Registry scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Open Network Ports ===
-function Get-OpenNetworkPorts {
-	Write-HostCenter "Scanning Open Network Ports..." -Color Green -Bold
-	$global:outputLines["network"] = @("`n======== NETWORK PORT SCAN ========")
-	try {
-		$netStats = Get-NetTCPConnection | Where-Object { $_.State -eq "Listen" }
-		foreach ($conn in $netStats) {
-			$local = ":$($conn.LocalPort)"
-			$proc = (Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-			$global:outputLines["network"] += "TCP LISTEN - $local - Process: $proc"
-		}
-
-		$udpStats = Get-NetUDPEndpoint
-		foreach ($conn in $udpStats) {
-			$local = ":$($conn.LocalPort)"
-			$proc = (Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-			$global:outputLines["network"] += "UDP ENDPOINT - $local - Process: $proc"
-		}
-	}
- catch {
-		$global:outputLines["network"] += "Failed to retrieve port info: $_"
-	}
-	Write-HostCenter "`>`> Port scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: DMA-capable Devices ===
-function Get-DevicesInfo {
-	Write-HostCenter "Scanning Devices..." -Color Green -Bold
-	$types = @{}
-	$global:outputLines["device"] = @("`n======== DEVICE SCAN ========")
-	try {
-		$devices = Get-PnpDevice -PresentOnly | Where-Object { $_.Class -match "USB|Net|Mouse|SoftwareDevice" }
-		foreach ($dev in $devices) {
-			if (-not $types.ContainsKey("$($dev.Class)")) { $types["$($dev.Class)"] = @() }
-			$types["$($dev.Class)"] += "$($dev.Class) - $($dev.FriendlyName) - $($dev.Status)"
-		}
-	}
- catch {
-		$global:outputLines["device"] += "Failed to check DMA-related devices: $_"
-	}
-	foreach ($type in ($types.Keys)) {
-		foreach ($d in ($types["$type"])) {
-			$global:outputLines["device"] += $d
-		}
-	}
-	Write-HostCenter "`>`> Device scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: PCIe Devices (like GPU) ===
-function Get-PCIeDevices {
-	Write-HostCenter "Scanning PCIe Devices..." -Color Green -Bold
-	$types = @{}
-	$global:outputLines["pcie"] = @("`n======== PCIE SCAN ========")
-	try {
-		$pcieDevices = Get-PnpDevice -PresentOnly | Where-Object {
-			$_.InstanceId -match "^PCI\\" -and ($_.Class -match "Display|System|Net|Media|Storage")
-		}
-
-		if ($pcieDevices.Count -eq 0) {
-			$global:outputLines["pcie"] += "No PCIe devices detected."
-		}
-		else {
-			foreach ($device in $pcieDevices) {
-				if (-not $types.ContainsKey($device.Class)) { $types["$($device.Class)"] = @() }
-				$desc = "$($device.Class) - $($device.FriendlyName) - $($device.Status)"
-				$types["$($device.Class)"] += $desc
-			}
-		}
-	}
- catch {
-		$global:outputLines["pcie"] += "Failed to scan PCIe devices: $_"
-	}
-	foreach ($type in ($types.Keys)) {
-		foreach ($d in ($types["$type"])) {
-			$global:outputLines["pcie"] += $d
-		}
-	}
-	Write-HostCenter "`>`> PCIe device scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Recently Closed Applications ===
-function Get-RecentlyClosedApps {
-	Write-HostCenter "Scanning Recently Closed Applications..." -Color Green -Bold
-	$global:outputLines["sys"] += "`n======== RECENTLY CLOSED APPLICATIONS ========"
-	try {
-		$stoppedEvents = Get-WinEvent -LogName "Microsoft-Windows-WMI-Activity/Operational" -MaxEvents 200 |
-		Where-Object { $_.Id -eq 23 -and $_.Message -match "\.exe" }
-
-		if ($stoppedEvents.Count -eq 0) {
-			$global:outputLines["sys"] += "No recent application close events found."
-		}
-		else {
-			foreach ($event in $stoppedEvents) {
-				$msg = $event.Message
-				if ($msg -match "Process\s(.+?\.exe)") {
-					$exe = $matches[1]
-					$time = $event.TimeCreated
-					$global:outputLines["sys"] += "$exe closed at $time"
-					$global:foundFiles += "$exe"
-				}
-			}
-		}
-	}
- catch {
-		$global:outputLines["sys"] += "Failed to read closed app data: $_"
-	}
-	Write-HostCenter "`>`> Recently closed app scan complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: BIOS & Motherboard Info ===
-function Get-BIOSInfo {
-	Write-HostCenter "Collecting BIOS Information..." -Color Green -Bold
-	$global:outputLines["bios"] = @("`n======== BIOS INFORMATION ========")
-	try {
-		$bios = Get-CimInstance -ClassName Win32_BIOS
-		$global:outputLines["bios"] += "BIOS Manufacturer: $($bios.Manufacturer)"
-		$global:outputLines["bios"] += "BIOS Version     : $($bios.SMBIOSBIOSVersion)"
-		$global:outputLines["bios"] += "BIOS Release Date: $($bios.ReleaseDate)"
-	}
- catch {
-		$global:outputLines["bios"] += "Failed to retrieve BIOS info: $_"
-	}
-	Write-HostCenter "`>`> BIOS info collected! `<`<`n" -Color DarkGreen
-}
-
-function Get-MotherboardInfo {
-	Write-HostCenter "Collecting Motherboard `& I/O Information..." -Color Green -Bold
-	$global:outputLines["motherboard"] = @("`n======== MOTHERBOARD INFORMATION ========")
-	try {
-		$board = Get-CimInstance -ClassName Win32_BaseBoard
-		$global:outputLines["motherboard"] += "Manufacturer : $($board.Manufacturer)"
-		$global:outputLines["motherboard"] += "Product Name : $($board.Product)"
-		$global:outputLines["motherboard"] += "Serial Number: $($board.SerialNumber)"
-	}
- catch {
-		$global:outputLines["motherboard"] += "Failed to retrieve motherboard info: $_"
-	}
-	Write-HostCenter "`>`> Motherboard info collected! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: BIOS DMA-Related Settings (via Windows) ===
-function Get-FirmwareSecurityState {
-	Write-HostCenter "Checking Firmware Information..." -Color Green -Bold
-	$global:outputLines["firmware"] = @("`n======== FIRMWARE INFORMATION ========")
-	try {
-		$secureBoot = Confirm-SecureBootUEFI
-		$global:outputLines["firmware"] += "Secure Boot: $(if ($secureBoot) { 'Enabled' } else { 'Disabled' })"
-	}
- catch {
-		$global:outputLines["firmware"] += "Secure Boot: Unable to determine (BIOS mode or unsupported)"
-	}
-
-	try {
-		$virt = Get-CimInstance -ClassName Win32_Processor | Select-Object -ExpandProperty VirtualizationFirmwareEnabled
-		$global:outputLines["firmware"] += "Virtualization Technology (VT-x): $(if ($virt) { 'Enabled' } else { 'Disabled' })"
-	}
- catch {
-		$global:outputLines["firmware"] += "Virtualization Technology: Could not detect"
-	}
-
-	try {
-		$tpm = Get-WmiObject -Namespace "Root\CIMv2\Security\MicrosoftTpm" -Class Win32_Tpm
-		if ($tpm) {
-			$global:outputLines["firmware"] += "TPM Version: $($tpm.SpecVersion)"
-			$global:outputLines["firmware"] += "TPM Enabled: $($tpm.IsEnabled_InitialValue)"
-		}
-		else {
-			$global:outputLines["firmware"] += "TPM: Not available"
-		}
-	}
- catch {
-		$global:outputLines["firmware"] += "TPM: Unable to query"
-	}
-	Write-HostCenter "`>`> Firmware security checks complete! `<`<`n" -Color DarkGreen
-}
-
-# === FUNCTION: Fetch Browser Download History
-function Get-BrowserDownloadHistory {
-	if (-not $global:sqlite3) { Install-SQLite3 }
-	if (-not $global:sqlite3) {
-		Write-HostCenter "`>`> Failed to Index Browser Download History `<`<`n`n" -Color Red -NoNewline
-		return $null
-	}
-
-	$browserPaths = @{
-		"Chrome"  = "$env:LOCALAPPDATA\Google\Chrome\User Data\Default\History"
-		"Edge"    = "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\History"
-		"Brave"   = "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\User Data\Default\History"
-		"Opera"   = "$env:APPDATA\Opera Software\Opera Stable\History"
-		"Firefox" = "$env:APPDATA\Mozilla\Firefox\Profiles"
-	}
-
-	$global:outputLines["browser"] = @("`n======== BROWSER DOWNLOADS ========")
-
-	foreach ($browser in $browserPaths.Keys) {
-		$path = $browserPaths[$browser]
-
-		if ($browser -eq "Firefox") {
-			if (Test-Path $path) {
-				Write-HostCenter "Firefox Browser Support Coming Soon" -Color Yellow
-			}
-		}
-		else {
-			if (Test-Path $path) {
-				Write-HostCenter "Found $browser, indexing..." -Color Green -NoNewline
-				$tempCopy = Join-Path $global:sqlite3dir "$browser-Downloads.db"
-				Copy-Item $path $tempCopy -Force
-
-				$query = "SELECT target_path, datetime(start_time/1000000 - 11644473600, 'unixepoch') AS download_date, referrer FROM downloads"
-
-				$cmd = "$global:sqlite3 `"$tempCopy`" `"$query`""
-				$output = Invoke-Expression $cmd
-
-				$progress = 0
-				Clear-CurrentLine
-
-				foreach ($line in $output) {
-					Show-CustomProgress -current $progress -total ($output.Count) -prefix "Indexing $browser..." -Color Green
-					$progress += 1
-					if ($line -match '(.+)\|(.+)\|(.+)') {
-						$result = [PSCustomObject]@{
-							Browser      = $browser
-							FilePath     = $matches[1].Trim()
-							DownloadDate = $matches[2].Trim()
-							URL          = $matches[3].Trim()
-						}
-						$global:outputLines["browser"] += "$($result.FilePath) - $($result.URL) - $($result.DownloadDate)"
-						$global:foundFiles += $result.FilePath
-					}
-				}
-				Clear-CurrentLine
-				Write-HostCenter "Indexed $browser`n" -Color Green -NoNewline
-
-				Remove-Item $tempCopy -Force
-			}
-		}
-	}
-	Clear-CurrentLine
-	Write-Host
-	Write-HostCenter "`>`> Indexed Browser Download History `<`<`n`n" -Color Green -NoNewline
-	Invoke-SQLite3Cleanup
-}
-
-# === FUNCTION: Get ALL Known Cheat Executables
-function Get-KnownCheatExecutables {
-	$extensions = @("*.exe")
-	$hashedValues = [PSCustomObject]@{
-		Versions     = @{
-			"5C1C00AED719D4EA25BB910646D578BED055FEE25B921F6CF8A9832C3FEFDAF42E3FFFE592D5CFADEF7AC38BB165BC9D3770ABA79E184B4111FB6B35AC20B861" = "Lethal Client"
-		}
-		Descriptions = @{
-			"A818565CE3C156D04E811013B4E44CA85AAE34984D32B84A7EB9C023546588941801A6C8B79E6D9DA5E9244D08B01EDD486442E7939AD0A62FAA4E651134BBBF" = "Lethal Client"
-		}
-		ProductNames = @{
-			
-		}
-		CompanyNames = @{
-			"36B15C456BAB4D69EF38E67DA4420922043D785D103813387944970633ACAD9D16DE97EAF4693DEC0F0B6879CD65913E9A352E5B5185125D2A6F366915E4AA1F" = "Umbrella Corp. (Possible Lethal Client Loader)"
-		}
-	}
-	$allDrives = Get-PSDrive -PSProvider 'FileSystem' | Where-Object { $null -ne $_.Free }
-	$foundFiles = @()
-	$cheatFiles = @()
-
-	Write-HostCenter "Scanning System for Executables..." -Color Green -Bold
-	Write-HostCenter "Note: This Could Take a While" -Color DarkGray
-
-	$i = 0
-	foreach ($drive in $allDrives) {
-		Show-CustomProgress -current $i -total ($allDrives.Length) -Color DarkGreen -prefix "Scanning $($drive.Root)..."
-		$i++
-		try {
-			$files = Get-ChildItem -Path "$($drive.Root)*" -Include $extensions -Recurse -Force -ErrorAction SilentlyContinue |
-			Where-Object { -not $_.PSIsContainer }
-			$foundFiles += $files
-		}
-		catch {
-			Clear-CurrentLine
-			Write-HostCenter "Failed to scan $($drive.Root): $_" -Color Red
-		}
-	}
-	Show-CustomProgress -current ($allDrives.Length) -total ($allDrives.Length) -Color DarkGreen
-
-	Clear-CurrentLine
-	Write-HostCenter "`>`> Found $($foundFiles.Length) `<`<`n" -Color Green
-
-	Write-HostCenter "Indexing Found Executables..." -Color Green
-
-	$totalSize = ($foundFiles | Measure-Object -Property Length -Sum).Sum
-	$scannedSize = 0
-
-	for ($i = 0; $i -lt $foundFiles.Count; $i++) {
-		$file = $foundFiles[$i]
-
-		$info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($file.FullName)
-
-		$hashedInfo = @{
-			FileVersion     = $null
-			FileDescription = $null
-			ProductName     = $null
-			CompanyName     = $null
-		}
-
-		if ($info.FileVersion -and ($info.FileVersion).Trim().Length -gt 0) {
-			$hashedInfo.FileVersion = (Get-SHA512Hash -InputString $info.FileVersion)
-		}
-		if ($info.FileDescription -and ($info.FileDescription).Trim().Length -gt 0) {
-			$hashedInfo.FileDescription = (Get-SHA512Hash -InputString $info.FileDescription)
-		}
-		if ($info.ProductName -and ($info.ProductName).Trim().Length -gt 0) {
-			$hashedInfo.ProductName = (Get-SHA512Hash -InputString $info.ProductName)
-		}
-		if ($info.CompanyName -and ($info.CompanyName).Trim().Length -gt 0) {
-			$hashedInfo.CompanyName = (Get-SHA512Hash -InputString $info.CompanyName)
-		}
-
-		if ($hashedInfo.FileDescription -and $hashedValues.Descriptions.ContainsKey($hashedInfo.FileDescription)) {
-			$cheatFiles += "$($hashedValues.Descriptions[$hashedInfo.FileDescription]) -> $($file.FullName)"
-		}
-		elseif ($hashedInfo.ProductName -and $hashedValues.ProductNames.ContainsKey($hashedInfo.ProductName)) {
-			$cheatFiles += "$($hashedValues.ProductNames[$hashedInfo.ProductName]) -> $($file.FullName)"
-		}
-		elseif ($hashedInfo.FileVersion -and $hashedValues.Versions.ContainsKey($hashedInfo.FileVersion)) {
-			$cheatFiles += "$($hashedValues.Versions[$hashedInfo.FileVersion]) -> $($file.FullName)"
-		}
-		elseif ($hashedInfo.CompanyName -and $hashedValues.CompanyNames.ContainsKey($hashedInfo.CompanyName)) {
-			$cheatFiles += "$($hashedValues.CompanyNames[$hashedInfo.CompanyName]) -> $($file.FullName)"
-		}
-        
-		$scannedSize += $file.Length
-		Show-CustomProgress -current $scannedSize -total $totalSize -Color DarkGreen
-	}
-
-	Clear-CurrentLine
-	Write-HostCenter "`>`> Done! `<`<`n" -Color Green
-
-	if ($cheatFiles.Length -gt 0) {
-		$global:outputLines["exe"] = @("`n======== CHEAT EXECUTABLES ========")
-		foreach ($line in $cheatFiles) {
-			$global:outputLines["exe"] += $line
-		}
-	}
-}
-
-#endregion
-#region DMA Scan
-
-function Get-DMADrivers {
-	Write-HostCenter "Scanning for DMA/Communication Drivers..." -Color Green -Bold
-	$global:outputLines["dma_drivers"] = @("`n======== DMA/COMMUNICATIONS DRIVER SCAN ========")
-	$suspiciousDrivers = @()
-	
-	try {
-		# Get all drivers
-		$allDrivers = Get-WindowsDriver -Online -All -ErrorAction SilentlyContinue
-		
-		foreach ($driver in $allDrivers) {
-			$driverName = $driver.OriginalFileName
-			$driverProvider = $driver.ProviderName
-			$driverClass = $driver.ClassName
-			$driverVersion = $driver.Version
-			$driverDate = $driver.Date
-			
-			# Check against known DMA driver patterns
-			foreach ($dmaType in $global:dmaDrivers.Keys) {
-				$patterns = $global:dmaDrivers[$dmaType]
-				foreach ($pattern in $patterns) {
-					if ($driverName -match $pattern -or $driverProvider -match $pattern) {
-						$suspiciousDrivers += [PSCustomObject]@{
-							Type       = $dmaType
-							DriverName = $driverName
-							Provider   = $driverProvider
-							Class      = $driverClass
-							Version    = $driverVersion
-							Date       = $driverDate
-						}
-						break
-					}
-				}
-			}
-		}
-		
-		# Also check PnP devices for serial communication devices
-		$serialDevices = Get-PnpDevice -Class "Ports" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" }
-		foreach ($device in $serialDevices) {
-			$deviceName = $device.FriendlyName
-			$deviceID = $device.InstanceId
-			
-			foreach ($dmaType in $global:dmaDrivers.Keys) {
-				$patterns = $global:dmaDrivers[$dmaType]
-				foreach ($pattern in $patterns) {
-					if ($deviceName -match $pattern -or $deviceID -match $pattern) {
-						# Check if already added
-						$exists = $suspiciousDrivers | Where-Object { $_.DriverName -eq $deviceName }
-						if (-not $exists) {
-							$suspiciousDrivers += [PSCustomObject]@{
-								Type       = $dmaType
-								DriverName = $deviceName
-								Provider   = "PnP Device"
-								Class      = "Ports"
-								Version    = "N/A"
-								Date       = "N/A"
-								DeviceID   = $deviceID
-							}
-						}
-						break
-					}
-				}
-			}
-		}
-		
-	}
- catch {
-		$global:outputLines["dma_drivers"] += "Error scanning drivers: $_"
-	}
-	
-	if ($suspiciousDrivers.Count -gt 0) {
-		$global:outputLines["dma_drivers"] += "`nWARNING: Found $($suspiciousDrivers.Count) DMA/Arduino-Related Driver(s)"
-		$global:outputLines["dma_drivers"] += "These drivers are commonly used with DMA cards, Arduino boards, and other hardware cheating devices.`n"
-		
-		foreach ($driver in $suspiciousDrivers) {
-			Write-HostCenter "WARNING Found: [$($driver.Type)] $($driver.DriverName)" -Color Yellow
-			$line = "[$($driver.Type)] $($driver.DriverName)"
-			if ($driver.Provider -ne "PnP Device") {
-				$line += " | Provider: $($driver.Provider) | Version: $($driver.Version)"
-				if ($driver.Date) {
-					$line += " | Date: $($driver.Date)"
-				}
-			}
-			else {
-				if ($driver.DeviceID) {
-					$line += " | Device ID: $($driver.DeviceID)"
-				}
-			}
-			$global:outputLines["dma_drivers"] += $line
-		}
-		
-		$global:outputLines["dma_drivers"] += "`nNote: FTDI, CH340/CH341, PL2303, and CP210x drivers are used by:"
-		$global:outputLines["dma_drivers"] += "- DMA cards - PCILeech and Squirrel and similar hardware"
-		$global:outputLines["dma_drivers"] += "- Arduino boards and development kits"
-		$global:outputLines["dma_drivers"] += "- USB-to-Serial adapters and programmers"
-		$global:outputLines["dma_drivers"] += "- Various hardware debugging tools"
-		$global:outputLines["dma_drivers"] += "Having these drivers does NOT confirm cheating, but warrants investigation."
-	}
- else {
-		$global:outputLines["dma_drivers"] += "No suspicious DMA/Communications drivers detected."
-	}
-	
-	Write-HostCenter "`>`> DMA Driver scan complete! `<`<`n" -Color Green
-}
-
-function Get-SuspiciousDisplayInfo {
-	Write-HostCenter "Fetching Display Adapter Information (Connected `& Disconnected)..." -Color Green
-	$global:outputLines["display"] = @("`n======== DISPLAY INFORMATION ========")
-	
-	# Get all monitors from registry (includes disconnected ones)
-	$registryMonitors = @()
-	try {
-		$monitorPaths = @(
-			"HKLM:\SYSTEM\CurrentControlSet\Enum\DISPLAY"
-		)
-		foreach ($path in $monitorPaths) {
-			if (Test-Path $path) {
-				Get-ChildItem -Path $path -ErrorAction SilentlyContinue | ForEach-Object {
-					$monitorKey = $_.PSPath
-					Get-ChildItem -Path $monitorKey -ErrorAction SilentlyContinue | ForEach-Object {
-						$deviceKey = $_.PSPath
-						$props = Get-ItemProperty -Path $deviceKey -ErrorAction SilentlyContinue
-						if ($props) {
-							$registryMonitors += [PSCustomObject]@{
-								FriendlyName = $props.FriendlyName
-								DeviceDesc   = $props.DeviceDesc
-								Mfg          = $props.Mfg
-								HardwareID   = $props.HardwareID
-								Path         = $deviceKey
-							}
-						}
-					}
-				}
-			}
-		}
-	}
- catch {
-		$global:outputLines["display"] += "Failed to read registry monitors: $_"
-	}
-
-	# Get currently connected monitors with deep validation
-	$allSerials = @()
-	$results = Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | ForEach-Object {
-		$manufacturer = [System.Text.Encoding]::ASCII.GetString($_.ManufacturerName) -replace '\0', ''
-		$productCode = [System.Text.Encoding]::ASCII.GetString($_.ProductCodeID) -replace '\0', ''
-		$serial = [System.Text.Encoding]::ASCII.GetString($_.SerialNumberID) -replace '\0', ''
-		$userFriendlyName = [System.Text.Encoding]::ASCII.GetString($_.UserFriendlyName) -replace '\0', ''
-		$yearOfManufacture = $_.YearOfManufacture
-		$weekOfManufacture = $_.WeekOfManufacture
-
-		# Basic validation
-		$isGeneric = ($userFriendlyName -match "Generic" -or $userFriendlyName -eq "")
-		$manufacturerValid = $global:edidManufacturers.ContainsKey($manufacturer)
-		$manufacturerName = if ($manufacturerValid) { $global:edidManufacturers[$manufacturer] } else { "Unknown" }
-		
-		# Advanced validation - Serial number checks
-		$suspiciousSerial = Test-SuspiciousSerialNumber -serial $serial
-		
-		# Check for duplicate serials
-		$duplicateSerial = $allSerials -contains $serial
-		$allSerials += $serial
-		
-		# Get hardware IDs from registry for this display
-		$regMatch = $registryMonitors | Where-Object { 
-			$_.FriendlyName -match [regex]::Escape($userFriendlyName) -or 
-			$_.DeviceDesc -match [regex]::Escape($userFriendlyName)
-		} | Select-Object -First 1
-		
-		$hardwareIDs = if ($regMatch) { $regMatch.HardwareID } else { @() }
-		
-		# Deep coherence validation
-		$coherenceIssues = Test-DisplayCoherence -manufacturerCode $manufacturer `
-			-manufacturerName $manufacturerName `
-			-userFriendlyName $userFriendlyName `
-			-productCode $productCode `
-			-hardwareIDs $hardwareIDs
-		
-		# Try to verify manufacturer from online database
-		$onlineVerification = $null
-		if (-not $manufacturerValid) {
-			$onlineVerification = Get-PNPIDFromOnlineDatabase -manufacturerCode $manufacturer
-		}
-
-		[PSCustomObject]@{
-			Manufacturer        = $manufacturer
-			ManufacturerName    = $manufacturerName
-			ProductCode         = $productCode
-			SerialNumber        = $serial
-			UserFriendlyName    = $userFriendlyName
-			YearOfManufacture   = $yearOfManufacture
-			WeekOfManufacture   = $weekOfManufacture
-			HardwareIDs         = $hardwareIDs
-			GenericOrEmpty      = $isGeneric
-			InvalidManufacturer = -not $manufacturerValid
-			SuspiciousSerial    = $suspiciousSerial
-			DuplicateSerial     = $duplicateSerial
-			CoherenceIssues     = $coherenceIssues
-			OnlineVerification  = $onlineVerification
-			Connected           = $true
-			PossibleFuser       = ($isGeneric -or (-not $manufacturerValid) -or $suspiciousSerial -or $duplicateSerial -or ($coherenceIssues.Count -gt 0))
-		}
-	}
-
-	$global:outputLines["display"] += "`n--- CONNECTED DISPLAYS ---"
-	if ($results.Count -eq 0) {
-		$global:outputLines["display"] += "No connected displays detected!"
-	}
-	foreach ($display in $results) {
-		$displayColor = if ($display.PossibleFuser) { "Yellow" } else { "Green" }
-		Write-HostCenter "Connected: $($display.UserFriendlyName) - $($display.SerialNumber)" -Color $displayColor
-		
-		$line = "[$($display.Manufacturer)] $($display.UserFriendlyName) - SN: $($display.SerialNumber)"
-		if ($display.YearOfManufacture) {
-			$line += " | Mfg: Week $($display.WeekOfManufacture)/$($display.YearOfManufacture)"
-		}
-		
-		# Collect all validation flags
-		$flags = @()
-		if ($display.GenericOrEmpty) { $flags += "Generic/Empty Name" }
-		if ($display.InvalidManufacturer) { 
-			$flags += "Unknown Mfg Code" 
-			if ($display.OnlineVerification) {
-				$flags += "Online DB: $($display.OnlineVerification)"
-			}
-		}
-		if ($display.SuspiciousSerial) { $flags += "Suspicious Serial" }
-		if ($display.DuplicateSerial) { $flags += "Duplicate Serial" }
-		if ($display.CoherenceIssues.Count -gt 0) { 
-			$flags += $display.CoherenceIssues 
-		}
-		
-		if ($flags.Count -gt 0) {
-			$line += " | FLAGS: $($flags -join ', ')"
-		}
-		
-		$global:outputLines["display"] += $line
-		
-		# Add hardware ID validation details if available
-		if ($display.HardwareIDs -and $display.HardwareIDs.Count -gt 0) {
-			$global:outputLines["display"] += "  Hardware ID: $($display.HardwareIDs[0])"
-			
-			# Check if hardware ID matches manufacturer
-			if ($display.Manufacturer -and $global:hardwareIDPatterns.ContainsKey($display.Manufacturer)) {
-				$hwMatch = Test-HardwareIDMatch -manufacturerCode $display.Manufacturer -hardwareIDs $display.HardwareIDs
-				if (-not $hwMatch) {
-					$global:outputLines["display"] += "  WARNING: Hardware ID does not match manufacturer code pattern!"
-				}
-			}
-		}
-	}
-
-	# Check for disconnected monitors in registry
-	$global:outputLines["display"] += "`n--- DISCONNECTED DISPLAYS (Registry History) ---"
-	$disconnectedCount = 0
-	foreach ($regMonitor in $registryMonitors) {
-		if ($regMonitor.FriendlyName -or $regMonitor.DeviceDesc) {
-			$name = if ($regMonitor.FriendlyName) { $regMonitor.FriendlyName } else { $regMonitor.DeviceDesc }
-			# Check if this monitor is currently connected
-			$isConnected = $results | Where-Object { $_.UserFriendlyName -match [regex]::Escape($name) }
-			if (-not $isConnected) {
-				$disconnectedCount++
-				$global:outputLines["display"] += "Disconnected: $name | Mfg: $($regMonitor.Mfg)"
-				if ($regMonitor.HardwareID) {
-					$global:outputLines["display"] += "  Hardware ID: $($regMonitor.HardwareID[0])"
-				}
-			}
-		}
-	}
-	if ($disconnectedCount -eq 0) {
-		$global:outputLines["display"] += "No disconnected display history found."
-	}
-	
-	Write-HostCenter "`>`> Found $($results.Count) connected, $disconnectedCount disconnected `<`<`n" -Color Green
-}
-
-function Get-SuspiciousNetAdapters {
-	$global:outputLines["net"] = @("`n======== NETWORK ADAPTERS ========")
-	$adapters = Get-NetAdapter
-
-	$found = @()
-
-	foreach ($adapter in $adapters) {
-		$output = @{
-			ID           = ($adapter.Name)
-			Enabled      = $false
-			Connected    = $false
-			NetSSID      = $null
-			NetCategory  = $null
-			AvailableNet = 0
-		}
-		$adapterName = $adapter.Name
-		$status = $adapter.Status
-
-		if ($status -eq 'Up') {
-			$output.Enabled = $true
-			$connection = Get-NetConnectionProfile -InterfaceAlias $adapterName -ErrorAction SilentlyContinue
-			if ($connection) {
-				$output.Connected = $true
-				$output.NetSSID = "$($connection.Name)"
-				$output.NetCategory = "$($connection.NetworkCategory)"
-			}
-			else {
-				$output.Connected = $false
-				$isWiFi = ($adapter.InterfaceDescription -match 'Wireless' -or $adapter.MediaType -eq '802.11')
-				if ($isWiFi) {
-					$availableNetworks = netsh wlan show networks interface="$adapterName"
-					$ssidMatches = ($availableNetworks | Select-String '^\s*SSID\s+\d+\s+:\s+.*')
-					if ($ssidMatches.Count -gt 0) {
-						$output.AvailableNet = ($ssidMatches.Count)
-					}
-				}
-			}
-		}
-
-		$found += $output
-	}
-
-	foreach ($net in $found) {
-		$line = "$($net.ID) - $(if ($net.Enabled) { "Enabled" } else { "Disabled" })"
-		if ($net.Connected) {
-			$line += " - Connected`n`tSSID: $($net.NetSSID)`n`tCat: $($net.NetCategory)"
-		}
-		elseif ($net.Enabled) {
-			$line += " - Not Connected`n`tAvailable Networks: $($net.AvailableNet)"
-			if ($net.AvailableNet -lt 1) {
-				$line += "`n`tPossible Suspicious Activity"
-			}
-		}
-		$global:outputLines["net"] += $line
-	}
-	if ($found.Count -lt 1) {
-		$global:outputLines["net"] += "No network adapters found???"
-	}
-}
-
-#endregion
-
-#region Game Scan
-# === FUNCTION: Rainbow Six Siege
-function Get-RainbowSixData {
-	$uids = @()
-	Write-Host
-	Write-HostCenter "Revealing all Rainbow Six Siege Accounts..." -Color Green
-	$global:outputLines["r6"] = @("`n======== Rainbow Six Siege Accounts ========")
-	$folders = @(
-		"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\savegames",
-		"$($ENV:LOCALAPPDATA)\Ubisoft Game Launcher\spool"
-	)
-	foreach ($folder in $folders) {
-		if (Test-Path "$folder") {
-			Get-ChildItem -Path $folder | ForEach-Object {
-				$uids += $_.Name
-			}
-		}
-	}
-	$uids = $uids | Select-Object -Unique
-	Write-Host
-	foreach ($uid in $uids) {
-		Start-Process "https://stats.cc/siege/$uid"
-		$global:outputLines["r6"] += "$uid"
-		Write-HostCenter "Found $uid" -Color DarkGreen
-	}
-	if ($uids.Length -eq 0) {
-		$global:outputLines["r6"] += "No Rainbow Six Accounts Found!"
-	}
-	Write-Host
-	Write-HostCenter "`>`> Rainbow Six Siege Accounts Revealed! `<`<`n" -Color DarkGreen
-	Start-Sleep -Milliseconds 800
-}
-
-# === FUNCTION: Counter Strike
-function Get-CounterStrikeData {
-	Write-Host
-	Write-HostCenter "Revealing all Counter Strike Accounts..." -Color Green
-	$global:outputLines["cs"] = @("`n======== Counter Strike Accounts ========")
-	$commonSteamPath = "C:\Program Files (x86)\Steam\userdata"
-	$userdataPath = $null
-	if (-not (Test-Path $commonSteamPath)) {
-		Write-HostCenter "Steam userdata out of place, scanning system for Steam userdata..." -Color Green
-		$drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }
-    
-		foreach ($drive in $drives) {
-			Write-Host "Scanning drive `"$($drive.Name):\`" for Steam userdata folder..."
-			try {
-				$searchMatches = Get-ChildItem -Path "$($drive.Name):\" -Directory -Recurse -ErrorAction SilentlyContinue |
-				Where-Object { $_.Name -eq "userdata" -and $_.Parent.Name -eq "Steam" }
-
-				foreach ($match in $searchMatches) {
-					Write-HostCenter "Found userdata folder: $($match.FullName)" -Color Green
-					$userdataPath = $match.FullName
-					break
-				}
-			}
-			catch { $null }
-			if ($userdataPath) { break }
-		}
-
-		if (-not $userdataPath) {
-			Write-HostCenter "Steam userdata not found on any drive." -Color Red
-			Write-HostCenter "Skipping Counter Strike Scan..." -Color Green
-			return
-		}
-	}
-	else { $userdataPath = $commonSteamPath }
-
-	$found = 0
-
-	Write-Host
-	Get-ChildItem -Path $userdataPath | ForEach-Object {
-		if (Test-Path "$userdataPath\$($_.Name)\730") {
-			$found++
-			Write-HostCenter "Found $($_.Name)" -Color Green
-			$global:outputLines["cs"] += "$($_.Name)"
-			Start-Process "https://tracker.gg/cs2/profile/steam/$($_.Name)"
-		}
-	}
-	if ($found -eq 0) {
-		$global:outputLines["cs"] += "No CS2 accounts found!"
-	}
-	Write-Host
-	Write-HostCenter "`>`> Counter Strike Accounts Revealed! `<`<`n" -Color DarkGreen
-	Start-Sleep -Milliseconds 800
-}
-
-# === FUNCTION: Apex Legends
-function Get-ApexLegendsData {
-
-}
-#endregion
-
-#region Execution Functions
-
-function Start-BaseScan {
-	Clear-Host
-	Write-Host
-	Write-HostCenter "Starting PC Scans..." -Color Magenta
-	Start-Sleep -Seconds 1
-	Clear-Host
-
-	Write-Host
-	Write-HostCenter "Starting PC scan -> Executables Data...`n" -Color Magenta
-	$global:outputLines["registry"] = @("`n======== REGISTRY `& CACHE SCAN ========")
-
-	Get-ExecutablesFromMuiCache
-	Get-ExecutablesFromRegistry
-	Get-EncodedExecutablesFromRegistry
-	Get-AppSwitched
-
-	$global:outputLines["prefetch"] = @("`n======== PREFETCH SCAN ========")
-
-	Get-ExecutablesFromPrefetch
-
-	$global:outputLines["sys"] = @("`n======== SYSTEM EVENT SCAN ========")
-
-	Get-ExecutionHistoryFromEventLogs
-	Get-RecentlyClosedApps
-
-	Start-Sleep -Milliseconds 800
-	Clear-Host
-
-	Write-Host
-	Write-HostCenter "Starting Deep PC scan -> Hardware Scan`n" -Color Magenta
-
-	Get-OpenNetworkPorts
-	Get-DevicesInfo
-	Get-PCIeDevices
-	Get-BIOSInfo
-	Get-MotherboardInfo
-	Get-FirmwareSecurityState
-	
-	Start-Sleep -Milliseconds 800
-	Clear-Host
-
-	Write-Host
-	Write-HostCenter "Starting DMA-Specific Scans `& Diagnostics" -Color Magenta
-	Write-HostCenter "Note: This part of the scan may be unreliable due to the`ncomplex nature of DMAs" -Color DarkGray
-	Write-Host
-	Get-DMADrivers
-	Get-SuspiciousDisplayInfo
-	Get-SuspiciousNetAdapters
-
-	Start-Sleep -Milliseconds 800
-
-	if ($global:scanSettings.BrowserScan) {
-		Clear-Host
-		Write-Host
-		Write-HostCenter "Fetching Browser Download History..." -Color Green -Bold
-		Write-HostCenter "Note: This Could Take A While...`n" -Color DarkGray
-		Get-BrowserDownloadHistory
-	
-		Start-Sleep -Milliseconds 800
-	}
-
-	if ($global:scanSettings.FileScan) {
-		Clear-Host
-		Write-Host
-		Get-KnownCheatExecutables
-
-		Start-Sleep -Milliseconds 800
-	}
-
-	Clear-Host
-	Write-Host
-	Write-HostCenter "Scanning Found Files for Suspicious Activity" -Color Magenta
-	Write-HostCenter "Note: This Could Take A While..." -Color DarkGray
-	Write-Host
-	Get-SuspiciousFiles
-
-	Start-Sleep -Milliseconds 800
-}
-
-function Start-BasicScan {
-	Start-BaseScan
-	Invoke-EndScan
-}
-
-function Start-GameScan {
-	Start-BaseScan
-	switch ($global:selectedGame) {
-		"Rainbow Six Siege" {
-			Get-RainbowSixData
-		}
-		"Counter Strike" {
-			Get-CounterStrikeData
-		}
-		"Apex Legends" {
-			Get-ApexLegendsData
-		}
-	}
-	Invoke-EndScan
-}
-
-#endregion
-
-#region Run
-do {
-	Clear-Host
-	Show-MainMenu
-} while ($true)
-#endregion
+# "exit" would close the window of someone who used "irm | iex", so only a saved script that nobody watches sets a code.
+if ($Unattended -and ({ }).File) { exit ([int](@($pcCheckExit)[-1])) }

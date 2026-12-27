@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "ART_PREFETCH_OFF": { "title": "Prefetch recording is off", "explain": "Windows is set not to record program starts in the Prefetch folder, so that history is missing. Many 'SSD optimizer' and performance guides and tools turn this off, so it is not proof of hiding anything.", "weight": 10, "definitive": false, "group": "tamper" },
+    "ART_PREFETCH_CLEARED": { "title": "Prefetch history was cleared", "explain": "The record of started programs was emptied not long ago, or many of its files were deleted at the same moment. Cleaning tools such as CCleaner do this too, some support guides recommend it, and Windows removes old files itself when the folder is full.", "weight": 15, "definitive": false, "group": "tamper" },
+    "ART_USN_OFF": { "title": "No change journal on the Windows drive", "explain": "Windows normally keeps a journal of created, renamed and deleted files on its own drive. Without it, deleted programs cannot be listed. Disk tools and some tweaking guides remove it.", "weight": 10, "definitive": false, "group": "tamper" },
+    "ART_USN_RECREATED": { "title": "Change journal was recreated recently", "explain": "The journal of file changes on the Windows drive is much younger than this Windows installation, so earlier deletions are not visible. Deleting the journal on purpose does this, and so can cloning or repairing a disk and some backup or search programs.", "weight": 10, "definitive": false, "group": "tamper" },
+    "ART_BAM_DISABLED": { "title": "Background Activity Moderator is off", "explain": "The Windows service that also stores the last run time of programs was disabled. This is not a normal setting, but tools that strip down Windows for gaming change it as well.", "weight": 10, "definitive": false, "group": "tamper" },
+    "ART_DRIVER_USER_PATH": { "title": "Driver loaded from a user or temp folder", "explain": "Amcache lists a kernel driver in a folder that any program can write to. Cheat loaders do this, but so do hardware monitors and system tools that unpack their driver while they run, such as CPU-Z.", "weight": 15, "definitive": false, "group": "location" }
+  }
+}

@@ -1,0 +1,26 @@
+{
+"defaults":[{"vendor":"10ee","device":"0666","subsystem":"000710ee","revision":"02","class":"020000","serial":"0000000101000A35","name":"pcileech-fpga default build"}],
+"fpgaVendors":{"10ee":"Xilinx","1172":"Altera","1204":"Lattice"},
+"fpgaGeneric":"FPGA|endpoint|Xilinx IP|Stratix|Reference|Golden Image",
+"brands":"dell samsung acer asus benq aoc viewsonic philips iiyama lenovo sony eizo panasonic insignia gigabyte",
+"fpgaSerials":{"0000000101000A35":"Xilinx PCIe core example serial number, also the pcileech-fpga default"},
+"constantSerials":{"01000000684CE000":"10ec"},
+"ownSilicon":"8086 10ec 14e4 10de 168c 17cb 14c3 1969 1d6a 1b21 1912 197b 1106 144d 15b7 1987 126f 1b4b 1b73 1b6f",
+"busDriverVendors":"15b3 14e4 1077 1425 10df 19a2",
+"kinds":[
+ {"match":"Card Reader","not":"02","what":"card reader"},
+ {"match":"NVMe|\\bSSD\\b","base":"01","what":"storage"},
+ {"match":"xHCI|USB 3\\.\\d.* Controller","base":"0c","what":"USB controller"},
+ {"match":"SATA.*Controller","base":"01","what":"storage"},
+ {"match":"High Definition Audio|HD Audio","base":"04","what":"audio"},
+ {"match":"Ethernet|\\bWi-?Fi\\b|802\\.11|Wireless LAN","base":"02 0d","what":"network adapter"}],
+"driverClasses":{"net":"02 0d 07 0c ff","display":"03 04 0b 12","hdc":"01","scsiadapter":"01 08","usb":"0c 03 08"},
+"links":{
+ "8086:1533":[1,1],"8086:157b":[1,1],"8086:1539":[1,1],"8086:10d3":[1,1],
+ "8086:15f2":[2,1],"8086:15f3":[2,1],"8086:125b":[2,1],"8086:125c":[2,1],
+ "10ec:8168":[1,1],"10ec:8125":[2,1]},
+"usbFifo":{"0403:601e":"FTDI FT600 USB3 FIFO bridge","0403:601f":"FTDI FT601 USB3 FIFO bridge"},
+"usbSerial":{"0403:6001":"FTDI FT232","0403:6010":"FTDI FT2232","0403:6011":"FTDI FT4232H","0403:6014":"FTDI FT232H","0403:6015":"FTDI FT230X/FT231X","1a86:5523":"WCH CH341","1a86:7522":"WCH CH340","1a86:7523":"WCH CH340","1a86:55d2":"WCH CH342","1a86:55d3":"WCH CH343","067b:2303":"Prolific PL2303","10c4:ea60":"Silicon Labs CP210x","10c4:ea70":"Silicon Labs CP2105","10c4:ea71":"Silicon Labs CP2108"},
+"usbBoards":{"2341":"Arduino","2a03":"Arduino (arduino.org)","239a":"Adafruit","1b4f":"SparkFun","2e8a":"Raspberry Pi microcontroller","303a":"Espressif"},
+"usbBoardIds":{"16c0:0483":"Teensy serial","16c0:0480":"Teensy RawHID","16c0:0482":"Teensy keyboard and mouse","16c0:0478":"Teensy bootloader"}
+}

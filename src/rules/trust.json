@@ -1,0 +1,16 @@
+{
+  "note": "Common names of code-signing certificates, exactly as they stand in the certificate. Each one was read from the signature of the publisher's own current download, or from signed samples in the LOLDrivers data set. They only count when the signature is Valid or Catalog. 'Microsoft Windows Hardware Compatibility Publisher' is left out on purpose: it signs drivers made by anyone.",
+  "publishers": [
+    "Microsoft Corporation", "Microsoft Windows", "Microsoft Windows Publisher",
+    "Advanced Micro Devices, Inc.", "Advanced Micro Devices Inc.", "Advanced Micro Devices INC.", "Intel Corporation", "NVIDIA Corporation",
+    "ASUSTeK Computer Inc.", "ASUSTeK COMPUTER INC.", "Dell Inc.", "HP Inc.", "Lenovo", "Realtek Semiconductor Corp.", "Samsung Electronics CO., LTD.",
+    "Corsair Memory, Inc.", "GN Hearing A/S", "Logitech Inc", "Razer USA Ltd.",
+    "BattlEye Innovations e.K.", "ESL FACEIT Group Ltd.", "ESL Gaming GmbH", "Malwarebytes Inc",
+    "Blizzard Entertainment, Inc.", "Electronic Arts, Inc.", "Epic Games Inc.", "GOG  sp. z o.o", "Riot Games, Inc.", "Roblox Corporation",
+    "Rockstar Games, Inc.", "UBISOFT ENTERTAINMENT INC.", "Valve Corp.",
+    "Brave Software, Inc.", "Google LLC", "Mozilla Corporation", "Opera Norway AS", "Vivaldi Technologies AS",
+    "Apple Inc.", "Discord Inc.", "Dropbox, Inc", "Johannes Schindelin", "Medal B.V.", "Notepad++", "OBS Project, LLC", "OpenJS Foundation",
+    "Oracle America, Inc.", "Python Software Foundation", "Signal Messenger, LLC", "Slack Technologies, LLC", "Spotify AB",
+    "TeamViewer Germany GmbH", "Telegram FZ-LLC", "win.rar GmbH", "Zoom Video Communications, Inc."
+  ]
+}

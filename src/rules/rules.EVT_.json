@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "EVT_DEFENDER_CHEAT": { "title": "Defender classed a file as a game hack or trainer", "explain": "Microsoft Defender put this file in one of its game hack families. These include trainers for offline games, so check which game the file is for. The file's row states whether it ran; a detection alone does not mean that.", "weight": 50, "definitive": false, "group": "identity" },
+    "EVT_DEFENDER_RELATED": { "title": "Defender detected malware or a tool linked to game hacks", "explain": "The Defender family name refers to game hacks, but the detection is of another type. It is often malware that only pretends to be a cheat, or a trainer for single-player games.", "weight": 45, "definitive": false, "group": "identity" },
+    "EVT_DEFENDER_DUAL_USE": { "title": "Defender flagged a memory editor", "explain": "Defender flagged Cheat Engine. It is a legal tool that is also used on single-player games and for learning, so on its own it says little.", "weight": 10, "definitive": false, "group": "identity" },
+    "EVT_LOG_CLEARED": { "title": "Event log was cleared", "explain": "Someone or a program emptied a Windows event log that records starts, services or security detections. Cleaning scripts and administrators do this too, often as part of troubleshooting.", "weight": 15, "definitive": false, "group": "tamper" },
+    "EVT_DRIVER_USER_PATH": { "title": "Driver installed from a user or temp folder", "explain": "A kernel driver was registered from a folder that any program can write to. Cheat loaders do this, but so do hardware monitors and system tools that unpack their driver while they run, such as CPU-Z.", "weight": 15, "definitive": false, "group": "location" },
+    "EVT_DRIVER_BLOCKED": { "title": "Windows refused a driver", "explain": "Windows' code integrity check did not accept the signature of a kernel driver, or its policy blocks that driver. Vulnerable drivers used by cheat loaders end up here, and so do outdated drivers of ordinary hardware and utilities.", "weight": 15, "definitive": false, "group": "trust" }
+  },
+  "defenderFamilies": [
+    { "family": "GameHack", "types": ["HackTool", "PUA"], "rule": "EVT_DEFENDER_CHEAT" },
+    { "family": "XCGameHack", "types": ["HackTool"], "rule": "EVT_DEFENDER_CHEAT" },
+    { "family": "CheatGame", "types": ["HackTool"], "rule": "EVT_DEFENDER_CHEAT" },
+    { "family": "GameCheat", "types": ["PUA"], "rule": "EVT_DEFENDER_CHEAT" },
+    { "family": "GameHack", "types": ["Trojan", "Misleading"], "rule": "EVT_DEFENDER_RELATED" },
+    { "family": "Cheat", "types": ["HackTool"], "rule": "EVT_DEFENDER_RELATED" },
+    { "family": "CheatHappens", "types": ["HackTool"], "rule": "EVT_DEFENDER_RELATED" },
+    { "family": "CheatEngine", "types": ["HackTool"], "rule": "EVT_DEFENDER_DUAL_USE" }
+  ]
+}
