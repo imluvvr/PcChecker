@@ -251,12 +251,6 @@ Describe 'Detection data' {
     It 'keeps generic words out of the families' {
         foreach ($w in 'client', 'launcher', 'loader', 'overlay', 'external', 'phantom', 'meta', 'zen', 'sky', 'mod', 'menu') { $Cheats.weakTokens | Should -Contain $w; $Cheats.families.tokens | Should -Not -Contain $w }
     }
-    It 'carries the hashed version values of v1, and only the file description is definitive' {
-        $Cheats.versionValues.Count | Should -Be 3
-        $Cheats.versionValues.sha512 | Should -Match '^[0-9A-F]{128}$'
-        ($Cheats.versionValues | Where-Object field -EQ 'CompanyName').definitive | Should -BeFalse
-        @($Cheats.versionValues | Where-Object definitive).field | Should -Be 'FileDescription'
-    }
 }
 
 Describe 'Finding browsers' {

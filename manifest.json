@@ -26,7 +26,7 @@
     { "path": "src/native/50-Engine.cs", "sha256": "4ccf7d481a04bc8fdbc68ae466b3649c92230af8198d4ab56972fa7bd07058e1" },
     { "path": "src/native/51-Report.cs", "sha256": "9999d6c2441fa7b0549de7281b27de69a8dfa427baf683180937be2d15ce2e16" },
     { "path": "src/report/template.html", "sha256": "f40ca44a59b6c49a58de6d3c460b9afc5801e37d9f0cde1303eb88b0e3aeca0e" },
-    { "path": "src/rules/cheats.json", "sha256": "0199273aff619c34a0615ce66dafdfd998d760d3b72d49424b053d5281d19ecc" },
+    { "path": "src/rules/cheats.json", "sha256": "72df76199724a9a981fc539efcd5d4b7c107c3f75d99323ba7c88df22cea81a9" },
     { "path": "src/rules/pci.json", "sha256": "ce1e08e8141aab9cb0711b1104ad2a5e549ec92de651ad8a055d4641c4f5dea5" },
     { "path": "src/rules/rules.ART_.json", "sha256": "5287787c67ae42f8776ec7b9a87c72e06066b2706598dc71bc5d01bc8b2f66b3" },
     { "path": "src/rules/rules.DEV_.json", "sha256": "97ca6572c86a4d3fbf3eb152935ff66a41c1f9b6393f4fa61d62329c7f1af29b" },

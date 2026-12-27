@@ -174,11 +174,7 @@
   {"sha256": "391d134c08c7b536b02ac534581ef61d3469dafa360d446ed89679d19a630de2", "name": "KDMapper, no-unload build (loads unsigned kernel drivers)", "source": "https://github.com/SamCollins1327/Anti-Cheat_2024/tree/main/Anti-CheatTesting", "tool": true},
   {"sha256": "0ac3387b6e0283c972722c2a6664ee23ac5ba10640d18b827e8732f5c57e7d2c", "name": "Extreme Injector v3 (injects DLLs into games)", "source": "https://github.com/SamCollins1327/Anti-Cheat_2024/tree/main/Anti-CheatTesting", "tool": true}
  ],
- "versionValues": [
-  {"field": "FileVersion", "sha512": "5C1C00AED719D4EA25BB910646D578BED055FEE25B921F6CF8A9832C3FEFDAF42E3FFFE592D5CFADEF7AC38BB165BC9D3770ABA79E184B4111FB6B35AC20B861", "name": "Lethal Client", "definitive": false, "source": "PcCheck v1 (PcCheck.ps1)"},
-  {"field": "FileDescription", "sha512": "A818565CE3C156D04E811013B4E44CA85AAE34984D32B84A7EB9C023546588941801A6C8B79E6D9DA5E9244D08B01EDD486442E7939AD0A62FAA4E651134BBBF", "name": "Lethal Client", "definitive": true, "source": "PcCheck v1 (PcCheck.ps1)"},
-  {"field": "CompanyName", "sha512": "36B15C456BAB4D69EF38E67DA4420922043D785D103813387944970633ACAD9D16DE97EAF4693DEC0F0B6879CD65913E9A352E5B5185125D2A6F366915E4AA1F", "name": "Umbrella Corp. (Possible Lethal Client Loader)", "definitive": false, "source": "PcCheck v1 (PcCheck.ps1)", "common": true}
- ],
+ "versionValues": [],
  "publishers": [],
  "dualUse": [
   {"name": "Cheat Engine", "tokens": ["cheatengine", "cheatengine64"], "productNames": ["Cheat Engine"], "note": "Memory editor, mostly for single-player games; v1 allowed it on purpose"},

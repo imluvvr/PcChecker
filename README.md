@@ -47,6 +47,9 @@ The exit code is 0 when a report was written, 1 when PcCheck could not start and
 | Low | 15-39 | A weak sign, such as a file name. Harmless in most cases. |
 | Clean | under 15 | No rule said anything that matters. |
 
+The detection data does not yet hold the hash or an inside value of any cheat (its hashes are general injector tools),
+so today no file is rated Confirmed. Only factory DMA firmware can be. Add proven entries to `cheats.json` to change that.
+
 Points add up, and each rule counts once per item. A file name alone can never get past Low, and neither can a script that only
 tweaks Windows. A valid signature from
 a well-known publisher lowers the score, but it never cancels an exact match. Cheat Engine, debuggers and similar tools have

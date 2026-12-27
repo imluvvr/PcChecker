@@ -345,7 +345,7 @@ Describe 'Reviewed defects' {
     }
     It 'fills every section of the shipped cheat data' {
         $d = $live.Rules['cheats.json'] | ConvertFrom-Json
-        foreach ($s in 'families', 'weakTokens', 'dualUse', 'allow', 'hashes', 'versionValues', 'domains') { @($d.$s).Count | Should -BeGreaterThan 0 -Because $s }
+        foreach ($s in 'families', 'weakTokens', 'dualUse', 'allow', 'hashes', 'domains') { @($d.$s).Count | Should -BeGreaterThan 0 -Because $s }
         [PcCheck.Detections]::new($live.Rules).Families | Should -BeGreaterThan 50
     }
     It 'ignores <_>' -ForEach 'git-cheat-sheet.pdf', 'Manual_ESP.pdf', 'cheat-sheet.zip', 'AntiAimbot.zip' {
