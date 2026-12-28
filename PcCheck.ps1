@@ -271,7 +271,6 @@ $pcCheckExit = try { & {
     function Show-ExitScreen {
         Show-Header 'Windows OS Deep Scan'
         Write-Center 'Main Developer: @imluvvr on X' DarkCyan
-        Write-Center 'BIOS Info Detections: @ScaRMR6 on X' DarkCyan
         Write-Host ''
         Write-Center '======== Program Exited ========' DarkRed
         Write-Host ''
