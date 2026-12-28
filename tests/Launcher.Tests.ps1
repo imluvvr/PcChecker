@@ -190,6 +190,14 @@ Describe 'Whole run' -Skip:($env:OS -eq 'Windows_NT') {
         $r.Text | Should -Not -Match 'DOWNLOAD HISTORY'
         $r.Data.meta.verdict.reasons -join ' ' | Should -Match 'turned off'
     }
+    It 'checks the component stores unless it is told not to (<Switches>)' -ForEach @(
+        @{ Switches = @(); Deep = 'True' }, @{ Switches = @('-DeepSignatures'); Deep = 'True' }, @{ Switches = @('-SkipDeepSignatures'); Deep = 'False' }) {
+        $c = $good.Clone(); $c.Files = '$r = New-Object PcCheck.CollectorResult Files; $r.Facts.Add((New-Object PcCheck.SystemFact("OS", "Deep", [string]$Ctx.DeepSignatures, "info", ""))); $r'
+        $d = New-Copy $c; $script:dirs += $d
+        $r = Invoke-Launcher $d $Switches
+        $r.Code | Should -Be 0 -Because $r.Text
+        ($r.Data.facts | Where-Object name -EQ 'Deep').value | Should -Be $Deep
+    }
     It 'ignores modules that the user planted' {
         $c = $good.Clone(); $c.System = '$r = New-Object PcCheck.CollectorResult System; try { $r.Facts.Add((New-Object PcCheck.SystemFact("OS", "Planted", (Get-PlantedThing), "good", ""))) } catch { $r.Fail("no such command") }; $r'
         $d = New-Copy $c; $script:dirs += $d
