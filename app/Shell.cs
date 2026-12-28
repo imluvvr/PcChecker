@@ -2,7 +2,7 @@
 [assembly: System.Reflection.AssemblyTitle("PC Check")]
 [assembly: System.Reflection.AssemblyProduct("PC Check")]
 [assembly: System.Reflection.AssemblyDescription("Checks a Windows PC for game cheats, with the owner's consent")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace PcCheckApp
@@ -351,7 +351,7 @@ namespace PcCheckApp
 
         private void CopyDetails()
         {
-            string details = "PC Check 2.0.0\r\n" + Environment.OSVersion.VersionString + "\r\n\r\n" + Error + "\r\n\r\n" + Log;
+            string details = "PC Check 2.0.1\r\n" + Environment.OSVersion.VersionString + "\r\n\r\n" + Error + "\r\n\r\n" + Log;
             try
             {
                 Clipboard.SetText(details);
