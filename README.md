@@ -4,7 +4,7 @@ PcCheck looks for traces of game cheats on a Windows PC. It is meant for checks 
 to, for example before a tournament or in a league. It reads what Windows, the browsers and the hardware already
 record, rates each item by published rules, and writes one HTML report that opens in any browser.
 
-Written by [@imluvvr on X](https://x.com/imluvvr). BIOS info detections: [@ScaRMR6 on X](https://x.com/ScaRMR6).
+Written by [@imluvvr on X](https://x.com/imluvvr).
 
 ## Run it
 
