@@ -188,6 +188,28 @@ Describe 'Whole run' {
         $r.Text | Should -Not -Match 'DOWNLOAD HISTORY'
         $r.Data.meta.verdict.reasons -join ' ' | Should -Match 'turned off'
     }
+    It 'tells a program that asks for it how far it is and where the report went' {
+        $d = New-Copy $good; $script:dirs += $d
+        $r = Invoke-Launcher $d @('-Events')
+        $r.Code | Should -Be 0 -Because $r.Text
+        $events = @($r.Text -split "`r?`n" | Where-Object { $_.StartsWith('@@pc ') } | ForEach-Object { $_.Substring(5) | ConvertFrom-Json })
+        $events[0].stage | Should -Be 'loading'
+        @($events.stage) | Should -Contain 'report'
+        $last = @($events | Where-Object jobs)[-1].jobs
+        ($last | Where-Object name -EQ 'Files').state | Should -Be 'ok'
+        @($last.state) | Should -Not -Contain 'running'
+        $done = $events[-1].done
+        $done.tier | Should -Be 1
+        Test-Path -LiteralPath $done.file | Should -BeTrue
+    }
+    It 'stops when the stop file appears, without leaving a report' {
+        $d = New-Copy $good; $script:dirs += $d
+        $null = New-Item -ItemType File "$d/stop"
+        $r = Invoke-Launcher $d @('-Events', '-CancelFile', "$d/stop")
+        $r.Code | Should -Be 2 -Because $r.Text
+        $r.Text | Should -Match '@@pc \{"error":"The check was stopped\."\}'
+        @(Get-ChildItem "$d/out" -Filter *.html -ErrorAction SilentlyContinue).Count | Should -Be 0
+    }
     It 'ignores modules that the user planted' {
         $c = $good.Clone(); $c.System = '$r = New-Object PcCheck.CollectorResult System; try { $r.Facts.Add((New-Object PcCheck.SystemFact("OS", "Planted", (Get-PlantedThing), "good", ""))) } catch { $r.Fail("no such command") }; $r'
         $d = New-Copy $c; $script:dirs += $d

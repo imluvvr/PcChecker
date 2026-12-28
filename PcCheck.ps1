@@ -33,6 +33,9 @@ param(
     [switch]$DeepSignatures,
     [string]$Ref = 'v2',
     [Parameter(DontShow = $true)][int]$Relaunched = 0,
+    # For the app (app/), which shows the progress of an unattended run itself.
+    [Parameter(DontShow = $true)][switch]$Events,
+    [Parameter(DontShow = $true)][string]$CancelFile,
     # For the tests, which run on other systems. Both are ignored on Windows.
     [Parameter(DontShow = $true)][string]$TestRoot,
     [Parameter(DontShow = $true)][string]$TestBase
@@ -75,6 +78,29 @@ $pcCheckExit = try { & {
         Write-Host "`n"
         Write-Center '======== Written by @imluvvr on X ========' DarkRed
     }
+
+    # One line for a program that shows the progress itself. ASCII only, so that no code page can damage a path.
+    function Send-Status([Collections.IDictionary]$Data) {
+        if (-not $Events) { return }
+        $json = [regex]::Replace((ConvertTo-Json $Data -Compress -Depth 4), '[^\x20-\x7e]', [Text.RegularExpressions.MatchEvaluator] { param($m) '\u{0:x4}' -f [int]$m.Value[0] })
+        [Console]::Out.WriteLine("@@pc $json")
+        [Console]::Out.Flush()
+    }
+
+    function Send-Progress($Jobs) {
+        if (-not $Events) { return }
+        $list = foreach ($j in $Jobs) {
+            $part = $null; $p = $null
+            if ($j.State -eq 'running') {
+                $null = $j.Context.Progress.TryGetValue($j.Name, [ref]$p)
+                if ($p -and $p.Total -gt 0) { $part = [Math]::Max(0.0, [Math]::Min(1.0, [double]$p.Done / $p.Total)) }
+            }
+            @{ name = $j.Name; state = $j.State; part = $part }
+        }
+        Send-Status @{ jobs = @($list) }
+    }
+
+    function Test-Stop { if ($CancelFile -and [IO.File]::Exists($CancelFile)) { throw 'The check was stopped.' } }
 
     # Names of files and devices are not trusted: no escape sequences, control or direction characters.
     function ConvertTo-ConsoleText([string]$Text, [int]$Max = 0) {
@@ -635,7 +661,9 @@ $pcCheckExit = try { & {
                 $busy = $true
             }
             Update-View $View $Jobs
+            Send-Progress $Jobs
             if (-not $busy) { return }
+            Test-Stop
             Start-Sleep -Milliseconds 200
         }
     }
@@ -661,6 +689,7 @@ $pcCheckExit = try { & {
         $oldPolicy = $env:PSExecutionPolicyPreference
         try {
             $Settings.OutDir = Initialize-OutDir $Settings.OutDir
+            Send-Status @{ stage = 'loading' }
             Write-Host "`n  Loading PcCheck $Version from $(if ($Root) { $Root } else { $Base })" -ForegroundColor Gray
             $texts = Get-Sources $Root $Base
             Remove-OldWorkDirs
@@ -675,6 +704,7 @@ $pcCheckExit = try { & {
             $collectors = @($texts.Keys | Where-Object { $_ -like 'src/collectors/*' } | Sort-Object)
             $pool = [RunspaceFactory]::CreateRunspacePool(1, [Math]::Max(2, $collectors.Count + 1))
             $pool.Open()
+            Test-Stop
             Write-Host "  Scanning. Large drives take several minutes. Ctrl+C stops the check.`n" -ForegroundColor Gray
             foreach ($path in $collectors) {
                 $name = [IO.Path]::GetFileNameWithoutExtension($path)
@@ -705,11 +735,12 @@ $pcCheckExit = try { & {
             foreach ($j in $jobs) { $j.Result = $null }
 
             Write-Host "`n  Putting the report together" -ForegroundColor Gray
+            Send-Status @{ stage = 'report' }
             $final = [PowerShell]::Create(); $final.RunspacePool = $pool
             $code = { param($Context, $Results, $Meta, $Template, $File) $r = [PcCheck.Engine]::Build($Context, $Results, $Meta); [PcCheck.ReportWriter]::Save($r, $Template, $File); $r }.ToString()
             $null = $final.AddScript($Bootstrap).AddArgument($code).AddArgument(@($context, $results, $meta, $texts['src/report/template.html'], $file))
             $handle = $final.BeginInvoke()
-            while (-not $handle.IsCompleted) { Start-Sleep -Milliseconds 100 }      # keeps Ctrl+C working
+            while (-not $handle.IsCompleted) { Start-Sleep -Milliseconds 100; Test-Stop }      # keeps Ctrl+C working
             $report = @($final.EndInvoke($handle) | Where-Object { $_ -is [PcCheck.ScanReport] })[0]
             $firstError = [string]($final.Streams.Error | Select-Object -First 1)
             $final.Dispose(); $final = $null
@@ -796,8 +827,14 @@ $pcCheckExit = try { & {
         if ($Settings.Unattended) {
             Get-NoticeLines $Settings | ForEach-Object { Write-Host $_ -ForegroundColor Gray }
             try { $done = Invoke-Scan $Settings $root $BaseUrl }
-            catch { Write-Host "`n  The check could not be completed: $(ConvertTo-ConsoleText (Get-ErrorText $_.Exception))" -ForegroundColor Red; return 2 }
+            catch {
+                $why = ConvertTo-ConsoleText (Get-ErrorText $_.Exception)
+                Write-Host "`n  The check could not be completed: $why" -ForegroundColor Red
+                Send-Status @{ error = $why }
+                return 2
+            }
             Show-Result $done $false
+            Send-Status @{ done = @{ file = $done.Path; tier = [int]$done.Report.Verdict.Tier; notChecked = @($done.Report.Verdict.NotChecked) } }
             if (-not $NoOpen) { Open-Report $done.Path }
             return 0
         }

@@ -1,0 +1,215 @@
+<!-- The whole window. Loaded at run time, so it has no x:Class and no event handlers; PcCheckApp.Shell finds the names. -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PC Check" Width="760" Height="720" MinWidth="640" MinHeight="540"
+        WindowStartupLocation="CenterScreen" Background="#0C1124" Foreground="#F3F6FF"
+        FontFamily="Segoe UI" FontSize="15" UseLayoutRounding="True">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Muted" Color="#B7C0DE"/>
+
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="#14FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#2BFFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="Padding" Value="22,16"/>
+      <Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+
+    <Style x:Key="Primary" TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="20"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="60"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Background">
+        <Setter.Value>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#3D7BFF" Offset="0"/>
+            <GradientStop Color="#7A55F5" Offset="1"/>
+          </LinearGradientBrush>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="16" BorderThickness="2" BorderBrush="#40FFFFFF" Padding="22,0">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="White"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource Primary}">
+      <Setter Property="Background" Value="#1FFFFFFF"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Height" Value="46"/>
+    </Style>
+
+    <Style x:Key="Chip" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#F3F6FF"/>
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" Background="#14FFFFFF" BorderBrush="#30FFFFFF" BorderThickness="2" CornerRadius="17" Padding="14,5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2EFFFFFF"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#3D6FE8"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="#9DBBFF"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="White"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" Background="#26FFFFFF" CornerRadius="9"/>
+              <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="9">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#3D7BFF" Offset="0"/>
+                    <GradientStop Color="#54D6C4" Offset="1"/>
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="Root" Background="#0C1124">
+    <!-- soft light behind the glass cards -->
+    <Ellipse Width="620" Height="620" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-260,-300,0,0" IsHitTestVisible="False">
+      <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#663D7BFF" Offset="0"/><GradientStop Color="#003D7BFF" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+    </Ellipse>
+    <Ellipse Width="640" Height="640" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-300,-320" IsHitTestVisible="False">
+      <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#557A55F5" Offset="0"/><GradientStop Color="#007A55F5" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+    </Ellipse>
+
+    <!-- 1: start -->
+    <ScrollViewer x:Name="Welcome" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="36,24" MaxWidth="680">
+        <TextBlock Text="PC Check" FontSize="34" FontWeight="Bold"/>
+        <TextBlock Text="Checks this computer for game cheats." FontSize="18" Foreground="{StaticResource Muted}" Margin="0,0,0,16"/>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Which game is this check for?" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+            <WrapPanel x:Name="Games"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="What it looks at" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" Text="&#x2022;  Your programs, and when they were run"/>
+            <TextBlock TextWrapping="Wrap" Text="&#x2022;  Your browser download history"/>
+            <TextBlock TextWrapping="Wrap" Text="&#x2022;  Your hardware and security settings"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource Muted}"
+                       Text="Nothing is sent anywhere. You get a report file, and you decide who sees it."/>
+          </StackPanel>
+        </Border>
+        <Button x:Name="Start" Style="{StaticResource Primary}" Content="I agree - start the check" IsDefault="True"/>
+        <TextBlock Text="It can take a while. You can keep using your computer." Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 2: working -->
+    <ScrollViewer x:Name="Working" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+      <StackPanel Margin="36,24" MaxWidth="680">
+        <TextBlock Text="Checking this computer" FontSize="30" FontWeight="Bold"/>
+        <TextBlock x:Name="Now" FontSize="17" Foreground="{StaticResource Muted}" Margin="0,0,0,14"/>
+        <DockPanel Margin="0,0,0,16">
+          <TextBlock x:Name="Percent" DockPanel.Dock="Right" FontSize="20" FontWeight="SemiBold" Width="66" TextAlignment="Right"/>
+          <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Border Style="{StaticResource Card}"><StackPanel x:Name="Steps"/></Border>
+        <TextBlock Text="Leave this window open. You can keep using your computer." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <DockPanel>
+          <Button x:Name="Stop" DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="Stop the check" Width="180"/>
+          <TextBlock x:Name="Elapsed" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+        </DockPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 3: result -->
+    <ScrollViewer x:Name="Result" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+      <StackPanel Margin="36,24" MaxWidth="680">
+        <Border x:Name="Mark" Width="92" Height="92" CornerRadius="46" HorizontalAlignment="Center">
+          <TextBlock x:Name="MarkText" FontSize="50" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#0C1124"/>
+        </Border>
+        <TextBlock x:Name="Headline" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,4"/>
+        <TextBlock x:Name="Explain" FontSize="16" Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14"/>
+        <Border x:Name="Gaps" Style="{StaticResource Card}" BorderBrush="#80F5B942">
+          <TextBlock x:Name="GapsText" TextWrapping="Wrap" Foreground="#FFD88A"/>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="What to do now" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <TextBlock TextWrapping="Wrap" FontSize="16" Text="1.  Press &quot;Show my report file&quot;."/>
+            <TextBlock TextWrapping="Wrap" FontSize="16" Text="2.  Send that file to the person who asked you to run this check."/>
+            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource Muted}"
+                       Text="Send it only to them. It has your user name, file names and web links in it."/>
+          </StackPanel>
+        </Border>
+        <Button x:Name="ShowFile" Style="{StaticResource Primary}" Content="Show my report file" IsDefault="True"/>
+        <Grid Margin="0,10,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Button x:Name="OpenReport" Style="{StaticResource Secondary}" Content="Read the report"/>
+          <Button x:Name="Close" Grid.Column="2" Style="{StaticResource Secondary}" Content="Close"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 4: something went wrong -->
+    <ScrollViewer x:Name="Failed" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+      <StackPanel Margin="36,40" MaxWidth="640">
+        <Border Width="92" Height="92" CornerRadius="46" HorizontalAlignment="Center" Background="#FF8A8A">
+          <TextBlock Text="&#x2715;" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#0C1124"/>
+        </Border>
+        <TextBlock Text="The check could not finish" FontSize="28" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,12"/>
+        <Border Style="{StaticResource Card}"><TextBlock x:Name="Why" TextWrapping="Wrap" MaxHeight="150"/></Border>
+        <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,0,16"
+                   Text="Press &quot;Try again&quot;. If it happens again, press &quot;Copy details&quot; and send what was copied to the person who asked for the check."/>
+        <Button x:Name="Retry" Style="{StaticResource Primary}" Content="Try again" IsDefault="True"/>
+        <Grid Margin="0,10,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Button x:Name="Copy" Style="{StaticResource Secondary}" Content="Copy details"/>
+          <Button x:Name="CloseFailed" Grid.Column="2" Style="{StaticResource Secondary}" Content="Close"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- are you sure -->
+    <Grid x:Name="Confirm" Background="#D90C1124" Visibility="Collapsed">
+      <Border Style="{StaticResource Card}" Background="#1C2444" MaxWidth="440" VerticalAlignment="Center" Margin="30" Padding="28,24">
+        <StackPanel>
+          <TextBlock Text="Stop the check?" FontSize="24" FontWeight="Bold" Margin="0,0,0,6"/>
+          <TextBlock Text="You will not get a report, and the next check starts from the beginning." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,18"/>
+          <Button x:Name="Keep" Style="{StaticResource Primary}" Content="Keep checking" IsCancel="True"/>
+          <Button x:Name="ConfirmStop" Style="{StaticResource Secondary}" Content="Stop" Margin="0,10,0,0"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

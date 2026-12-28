@@ -1,0 +1,69 @@
+# Builds the app on real Windows and tries it: the tests, a scan from the command line, then the app driving itself.
+name: Windows
+
+on:
+  push:
+    branches: [ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the app
+        shell: powershell
+        run: |
+          .\tools\Build-App.ps1
+          .\tools\Build-App.ps1 -SelfTest
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: PcCheck
+          path: dist/PcCheck.exe
+
+      - name: Scan from the command line (Windows PowerShell 5.1)
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\PcCheck.ps1 -Unattended -NoOpen -OutDir "$env:RUNNER_TEMP\cli"
+          if ($LASTEXITCODE -ne 0) { throw "PcCheck ended with code $LASTEXITCODE" }
+
+      - name: What the scan found
+        shell: pwsh
+        run: ./tools/Show-Report.ps1 -Path "$env:RUNNER_TEMP/cli"
+
+      - name: The app drives itself
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          $p = Start-Process .\dist\PcCheck-selftest.exe -ArgumentList '--auto', "`"$env:RUNNER_TEMP\app`"" -PassThru -Wait
+          Get-Content "$env:RUNNER_TEMP\app\selftest.txt"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\app\powershell-output.txt" -ErrorAction SilentlyContinue; throw "The self test ended with code $($p.ExitCode)" }
+
+      - name: Keep the pictures and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: |
+            ${{ runner.temp }}/app
+            ${{ runner.temp }}/cli
+
+      - name: Tests
+        if: always()
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $failed = 0
+          foreach ($t in Get-ChildItem tests/*.Tests.ps1) {
+            pwsh -NoProfile -Command "Invoke-Pester '$($t.FullName)' -CI"
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed) { throw "$failed test file(s) failed" }
