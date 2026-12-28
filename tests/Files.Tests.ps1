@@ -371,6 +371,15 @@ Describe 'Judging' {
         $ids | Should -Be 'FILE_IMP_INJECT', 'FILE_IMP_OVERLAY'
         Get-Rules 'C:\Tools\a\tool.exe' (Read-Pe (New-Pe @{ Managed = 'OpenProcess', 'ReadProcessMemory', 'GetAsyncKeyState', 'FindWindowA' })) | Should -Be 'FILE_IMP_EXTERNAL'
     }
+    It 'does not judge what a library that .NET compiled on this PC can do' {
+        Get-Rules 'C:\Windows\assembly\NativeImages_v4.0.30319_64\a\b\lib.ni.dll' $cheat | Should -BeNullOrEmpty
+        Get-Rules 'C:\Windows\assembly\GAC_MSIL\a\lib.dll' $cheat | Should -Be 'FILE_IMP_INJECT', 'FILE_IMP_OVERLAY'
+    }
+    It 'does not report the update patches in the component stores as broken programs' {
+        $patch = Read-Pe ([Text.Encoding]::ASCII.GetBytes('DCM' + [char]1 + 'PA30' + ('x' * 60)))
+        Get-Rules 'C:\Windows\WinSxS\amd64_a\f\ntdll.dll' $patch | Should -BeNullOrEmpty
+        Get-Rules 'C:\Tools\a\ntdll.dll' $patch | Should -Be 'FILE_NOT_PE'
+    }
     It 'explains memory and overlay functions by a script runtime (<Name>)' -ForEach @(
         @{ Name = 'AutoHotkey program'; Pe = @{ Version = @('ProductName=AutoHotkey', 'FileDescription=AutoHotkey Unicode 64-bit') } }
         @{ Name = 'compiled AutoHotkey, old'; Pe = @{ RcName = '>AUTOHOTKEY SCRIPT<'; RcText = 'MsgBox' } }

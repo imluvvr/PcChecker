@@ -11,7 +11,7 @@
     { "path": "src/collectors/Network.ps1", "sha256": "2ebb44ea737cc943e93c49da7a2680b5e740922c00ac8ab1b103e372a5af2d26" },
     { "path": "src/collectors/System.ps1", "sha256": "6be6a75d9e7c88956d0b308e9276564c8ec526289346db6f2da2c7d990536be7" },
     { "path": "src/native/00-Common.cs", "sha256": "207f23d96c75470441d8b448d77a50244ef13e86c517ae9f0988329d6cf8b8ca" },
-    { "path": "src/native/10-FileIndexer.cs", "sha256": "c3f7614933d7623a687e2ac7f78be843fcaa3610511794f207c2525be97227e5" },
+    { "path": "src/native/10-FileIndexer.cs", "sha256": "c08bdc0923b40f384d23e33aba92e701b1c3644879a455de54235b10a02ea99f" },
     { "path": "src/native/11-PeInfo.cs", "sha256": "fbf8de1b96471c0c9b4ceca530d27d0ebecd7abc5b3a5dff6c5e328ed6358a43" },
     { "path": "src/native/12-Trust.cs", "sha256": "d201f956e90e0ddd76d704d17b326270a440c6e42130313ca58c96f1a52a46d1" },
     { "path": "src/native/20-Prefetch.cs", "sha256": "01cafb2fa8f6e91161c0aba5f61bd2f1992f80e1eaae1d8946aef4c4096765ef" },
