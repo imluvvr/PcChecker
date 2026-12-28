@@ -743,7 +743,13 @@ namespace PcCheck
             }
             if (!Cancelled) foreach (Volume v in volumes)
                 for (int i = 0; i < v.Threads; i++) { Volume vol = v; threads.Add(Start(delegate { CheckWorker(vol); })); }
-            stuck = WaitFor(threads, _ctx.Token, StuckMs, delegate { _ctx.Report("Files", "Checking programs", Interlocked.Read(ref _checked), total); });
+            Action progress = delegate { _ctx.Report("Files", "Checking programs", Interlocked.Read(ref _checked), total); };
+            stuck = WaitFor(threads, _ctx.Token, StuckMs, progress);
+            // The stores wait until every drive is done with everything else.
+            threads.Clear();
+            if (!Cancelled) foreach (Volume v in volumes)
+                for (int i = 0; v.Stores.Count > 0 && i < v.Threads; i++) { Volume vol = v; threads.Add(Start(delegate { StoreWorker(vol); })); }
+            stuck += WaitFor(threads, _ctx.Token, StuckMs, progress);
 
             Dictionary<FileRecord, bool> busy = new Dictionary<FileRecord, bool>();
             if (stuck > 0)
@@ -1071,15 +1077,7 @@ namespace PcCheck
                 lock (_workers) _workers.Add(w);
                 int i;
                 while (!Cancelled && (i = Interlocked.Increment(ref v.Next) - 1) < v.Items.Count)
-                {
-                    Item item = v.Items[i];
-                    w.Current = item.Record;
-                    try { Check(v, item, w); }
-                    catch (OperationCanceledException) { return; }
-                    catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", item.Record.Path); }
-                    finally { w.Current = null; }
-                    Interlocked.Increment(ref _checked);
-                }
+                    if (!CheckListed(v, v.Items[i], w)) return;
                 Interlocked.CompareExchange(ref v.ProbeStart, Stopwatch.GetTimestamp(), 0);
                 while (!Cancelled && (i = Interlocked.Increment(ref v.NextProbe) - 1) < v.Probes.Count)
                 {
@@ -1090,18 +1088,32 @@ namespace PcCheck
                     catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", v.Probes[i].Record.Path); }
                     finally { w.Current = null; }
                 }
-                while (!Cancelled && (i = Interlocked.Increment(ref v.NextStore) - 1) < v.Stores.Count)
-                {
-                    Item item = v.Stores[i];
-                    w.Current = item.Record;
-                    try { Check(v, item, w); }
-                    catch (OperationCanceledException) { return; }
-                    catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", item.Record.Path); }
-                    finally { w.Current = null; }
-                    Interlocked.Increment(ref _checked);
-                }
                 if (w.Trust.CatalogProblem != null) _problems.Add("Signature catalogs not fully available", w.Trust.CatalogProblem);
             }
+        }
+
+        private void StoreWorker(Volume v)
+        {
+            using (Worker w = new Worker(new TrustVerifier(_windows, _catalogs)))
+            {
+                lock (_workers) _workers.Add(w);
+                int i;
+                while (!Cancelled && (i = Interlocked.Increment(ref v.NextStore) - 1) < v.Stores.Count)
+                    if (!CheckListed(v, v.Stores[i], w)) return;
+                if (w.Trust.CatalogProblem != null) _problems.Add("Signature catalogs not fully available", w.Trust.CatalogProblem);
+            }
+        }
+
+        /// <returns>False when the scan was cancelled in the middle of the file.</returns>
+        private bool CheckListed(Volume v, Item item, Worker w)
+        {
+            w.Current = item.Record;
+            try { Check(v, item, w); }
+            catch (OperationCanceledException) { return false; }
+            catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", item.Record.Path); }
+            finally { w.Current = null; }
+            Interlocked.Increment(ref _checked);
+            return true;
         }
 
         private readonly List<FileRecord> _late = new List<FileRecord>();   // programs found behind other extensions
