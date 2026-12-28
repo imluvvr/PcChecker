@@ -117,5 +117,5 @@ Linux with PowerShell 7 and Pester 5 or later. Run every file in a process of it
     foreach ($t in Get-ChildItem tests/*.Tests.ps1) { pwsh -NoProfile -Command "Invoke-Pester '$t' -CI" }
     pwsh -NoProfile -File tools/Build-Manifest.ps1 -Check
 
-They cover the parsers, the rules, the report and the launcher's flow. Elevation, access rights and the real Windows sources
-need a try on a Windows PC before a release.
+They cover the parsers, the rules, the report and the launcher's flow; the launcher's whole runs are skipped on Windows.
+Elevation, access rights and the real Windows sources need a try on a Windows PC before a release.

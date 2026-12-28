@@ -1,5 +1,6 @@
-# The launcher off Windows: its functions one by one, then whole runs with small fake collectors.
-# Elevation, access rights and the relaunch itself can only be tried on Windows.
+# The launcher: its functions one by one, then whole runs with small fake collectors.
+# The whole runs need a system other than Windows, because only there does the launcher take -TestRoot; on Windows they would
+# start a real scan or wait at the menu. Elevation, access rights and the relaunch itself can only be tried on Windows.
 BeforeAll {
     $script:root = Split-Path $PSScriptRoot -Parent
     $script:launcher = Join-Path $root 'PcCheck.ps1'
@@ -49,7 +50,7 @@ Describe 'Script text' {
         Invoke-Expression ($text.Substring(0, $ast.ParamBlock.Extent.EndOffset) + "`n`"`$Game/`$Ref/`$Unattended/`$(({ }).File)`"") | Should -Be 'None/v2/False/'
     }
     It 'never points at the v1 link' { $text | Should -Not -Match 'bit\.ly' }
-    It 'says that it needs Windows' { (& $pwsh -NoProfile -File $launcher 6>&1 | Out-String) | Should -Match 'runs on Windows only' }
+    It 'says that it needs Windows' -Skip:($env:OS -eq 'Windows_NT') { (& $pwsh -NoProfile -File $launcher 6>&1 | Out-String) | Should -Match 'runs on Windows only' }
     It 'uses the game names of v1 and of the detection data' {
         $m = [regex]::Match($text, "\`$Games = @\((.+)\)").Groups[1].Value
         $games = Invoke-Expression "@($m)"
@@ -146,7 +147,7 @@ Describe 'Manifest' {
     }
 }
 
-Describe 'Whole run' {
+Describe 'Whole run' -Skip:($env:OS -eq 'Windows_NT') {
     BeforeAll { $script:before = @(Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'PcCheck-*').Count }
     It 'writes a report, takes the options along and removes its work folder' {
         $d = New-Copy $good; $script:dirs += $d
@@ -178,6 +179,7 @@ Describe 'Whole run' {
         $by.System.status | Should -Be 'partial'; $by.System.errors[0] | Should -Match 'half'
         $by.Devices.status | Should -Be 'failed'; $by.Devices.errors[0] | Should -Match 'no answer'
         $by.Browsers.status | Should -Be 'partial'; $by.Browsers.errors[0] | Should -Match 'limit'; $r.Data.tables.Count | Should -Be 1
+        $r.Data.meta.verdict.reasons -join ' ' | Should -Match 'stopped at the time limit'
         $by.Files.status | Should -Be 'ok'
         $r.Data.meta.verdict.headline | Should -Match 'incomplete'
     }

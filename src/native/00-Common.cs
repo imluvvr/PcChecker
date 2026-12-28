@@ -142,6 +142,7 @@ namespace PcCheck
         public string Name;
         public string Status = "ok";   // ok, partial, failed, skipped
         public long ElapsedMs;
+        public bool CutShort;          // stopped at its time limit, so part of its source was never read
         public List<string> Errors = new List<string>();
         public List<FileRecord> Files = new List<FileRecord>();
         public List<Evidence> Evidence = new List<Evidence>();

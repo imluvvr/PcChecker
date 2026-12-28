@@ -604,7 +604,7 @@ $pcCheckExit = try { & {
             if ($why) { $r.Fail($why) }
             foreach ($m in $messages) { $r.Fail($m) }
         }
-        if ($Job.Cancelled) { $r.Fail("stopped after the limit of $($Job.Limit.TotalMinutes.ToString($Culture)) minutes, so it is incomplete") }
+        if ($Job.Cancelled) { $r.CutShort = $true; $r.Fail("stopped after the limit of $($Job.Limit.TotalMinutes.ToString($Culture)) minutes, so it is incomplete") }
         if ($r.ElapsedMs -le 0) { $r.ElapsedMs = $Job.Watch.ElapsedMilliseconds }
         $r
     }
