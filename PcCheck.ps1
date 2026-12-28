@@ -684,7 +684,6 @@ $pcCheckExit = try { & {
                     continue
                 }
                 $limit = 5; if ($Minutes.ContainsKey($name)) { $limit = $Minutes[$name] }
-                if ($name -eq 'Files' -and $Settings.Deep) { $limit *= 2 }
                 $cancel = New-Object Threading.CancellationTokenSource
                 $own = [PcCheck.HostInfo]::CopyContext($context, $cancel.Token)     # its own token: one collector can be stopped alone
                 $jobs += Start-Job2 $pool $name $texts[$path] (, $own) $own $limit $cancel
