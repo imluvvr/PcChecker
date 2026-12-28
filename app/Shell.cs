@@ -157,7 +157,7 @@ namespace PcCheckApp
             ReportFile = null;
             Error = null;
             _notChecked = new List<string>();
-            foreach (Step step in _steps) { step.Part = 0; Mark(step, "waiting"); }
+            foreach (Step step in _steps) { step.Part = 0; step.Text.Text = step.Label; Mark(step, "waiting"); }
             Find<TextBlock>("Now").Text = "Getting ready...";
             Find<Button>("Stop").IsEnabled = true;
             Find<ProgressBar>("Bar").Value = 0;
@@ -195,6 +195,12 @@ namespace PcCheckApp
             return data != null && data.TryGetValue(key, out value) && value != null ? Convert.ToString(value) : null;
         }
 
+        private static long Number(Dictionary<string, object> data, string key)
+        {
+            object value;
+            return data != null && data.TryGetValue(key, out value) && value != null ? Convert.ToInt64(value) : 0;
+        }
+
         private void Apply(Dictionary<string, object> data)
         {
             object value;
@@ -205,9 +211,13 @@ namespace PcCheckApp
                     Dictionary<string, object> job = o as Dictionary<string, object>;
                     Step step = Array.Find(_steps, x => x.Name == Text(job, "name"));
                     if (step == null) continue;
-                    object part;
-                    step.Part = job.TryGetValue("part", out part) && part != null ? Convert.ToDouble(part) : 0;
+                    long done = Number(job, "done"), total = Number(job, "total");
+                    step.Part = total > 0 ? Math.Max(0, Math.Min(1, (double)done / total)) : 0;
                     Mark(step, Text(job, "state"));
+                    // The file check takes by far the longest, so it shows its count: a number that moves says "not stuck".
+                    step.Text.Text = step.Name != "Files" || step.State != "running" || done <= 0 ? step.Label :
+                                     total > 0 ? step.Label + "  (" + done.ToString("N0") + " of " + total.ToString("N0") + ")" :
+                                                 step.Label + "  (" + done.ToString("N0") + " folders so far)";
                 }
                 Progress();
             }

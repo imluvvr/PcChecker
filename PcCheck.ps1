@@ -90,12 +90,12 @@ $pcCheckExit = try { & {
     function Send-Progress($Jobs) {
         if (-not $Events) { return }
         $list = foreach ($j in $Jobs) {
-            $part = $null; $p = $null
+            $p = $null; $done = 0; $total = 0
             if ($j.State -eq 'running') {
                 $null = $j.Context.Progress.TryGetValue($j.Name, [ref]$p)
-                if ($p -and $p.Total -gt 0) { $part = [Math]::Max(0.0, [Math]::Min(1.0, [double]$p.Done / $p.Total)) }
+                if ($p) { $done = $p.Done; $total = $p.Total }
             }
-            @{ name = $j.Name; state = $j.State; part = $part }
+            @{ name = $j.Name; state = $j.State; done = $done; total = $total }
         }
         Send-Status @{ jobs = @($list) }
     }
@@ -630,7 +630,7 @@ $pcCheckExit = try { & {
             if ($why) { $r.Fail($why) }
             foreach ($m in $messages) { $r.Fail($m) }
         }
-        if ($Job.Cancelled) { $r.Fail("stopped after the limit of $($Job.Limit.TotalMinutes.ToString($Culture)) minutes, so it is incomplete") }
+        if ($Job.Cancelled) { $r.CutShort = $true; $r.Fail("stopped after the limit of $($Job.Limit.TotalMinutes.ToString($Culture)) minutes, so it is incomplete") }
         if ($r.ElapsedMs -le 0) { $r.ElapsedMs = $Job.Watch.ElapsedMilliseconds }
         $r
     }

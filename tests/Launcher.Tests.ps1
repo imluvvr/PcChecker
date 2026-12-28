@@ -179,6 +179,7 @@ Describe 'Whole run' -Skip:($env:OS -eq 'Windows_NT') {
         $by.System.status | Should -Be 'partial'; $by.System.errors[0] | Should -Match 'half'
         $by.Devices.status | Should -Be 'failed'; $by.Devices.errors[0] | Should -Match 'no answer'
         $by.Browsers.status | Should -Be 'partial'; $by.Browsers.errors[0] | Should -Match 'limit'; $r.Data.tables.Count | Should -Be 1
+        $r.Data.meta.verdict.reasons -join ' ' | Should -Match 'stopped at the time limit'
         $by.Files.status | Should -Be 'ok'
         $r.Data.meta.verdict.headline | Should -Match 'incomplete'
     }

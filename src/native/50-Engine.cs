@@ -1257,6 +1257,7 @@ namespace PcCheck
                 if (r == null) v.NotChecked.Add(what + " (this part did not run)");
                 else if (r.Status == "skipped") v.NotChecked.Add(what + " (turned off)");
                 else if (r.Status != "ok" && r.Status != "partial") v.NotChecked.Add(what + " (" + Short(r.Errors.Count > 0 ? r.Errors[0] : "failed", 160) + ")");
+                else if (r.CutShort) v.NotChecked.Add("some of the " + what + " (stopped at the time limit)");
             }
             if (_data.Families == 0 || _data.Rules.Count == 0) v.NotChecked.Add("known cheats (the detection data is missing or damaged)");
             if (!_ctx.IsAdmin) v.NotChecked.Add("anything that needs administrator rights");

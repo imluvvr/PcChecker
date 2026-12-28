@@ -5,6 +5,8 @@ there, otherwise from this repository, checks each one against `manifest.json`, 
 every collector at the same time in a runspace pool. The engine merges the results and writes one HTML file.
 
     PcCheck.ps1                  launcher: elevation, menu, loading, scheduling, output
+    app/                         PcCheck.exe: a window that runs the launcher hidden and reads its "@@pc " status lines
+                                 (-Events) and stops it through a file (-CancelFile). No scanning logic of its own.
     manifest.json                SHA-256 of every loaded file (tools/Build-Manifest.ps1 writes it)
     src/native/*.cs              C#: anything heavy, binary, or needing Win32
     src/collectors/*.ps1         one collector per file, each run in its own runspace

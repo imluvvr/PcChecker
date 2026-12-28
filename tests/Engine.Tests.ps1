@@ -406,6 +406,13 @@ Describe 'The shipped data' {
 }
 
 Describe 'Order and verdict' {
+    It 'does not call a check complete when a part of it was stopped at its time limit' {
+        $results = foreach ($n in $every) { [PcCheck.CollectorResult]::new($n) }
+        $results[0].Status = 'partial'; $results[0].CutShort = $true
+        $v = [PcCheck.Engine]::Build((New-Ctx), [PcCheck.CollectorResult[]]$results, [PcCheck.ReportMeta]::new()).Verdict
+        $v.NotChecked -join ';' | Should -Be 'some of the program files on the disks (stopped at the time limit)'
+        $v.Headline | Should -Match 'incomplete'
+    }
     It 'sorts by tier, then name, then path' {
         $r = Invoke-Engine (New-Ctx) (New-File 'C:\b\b.exe'), (New-File 'C:\z\A.exe'), (New-File 'C:\a\a.exe'), (New-File 'C:\q\z.exe' @{ Rules = 'T_30' }), (New-File 'C:\q\y.exe' @{ Rules = 'T_DEF' })
         ($r.Files | ForEach-Object Path) -join ' ' | Should -Be 'C:\q\y.exe C:\q\z.exe C:\a\a.exe C:\z\A.exe C:\b\b.exe'

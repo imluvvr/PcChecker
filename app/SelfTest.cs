@@ -94,6 +94,7 @@ namespace PcCheckApp
             Go("Working");
             string[] states = { "ok", "ok", "running", "ok", "failed", "running", "skipped", "waiting", "waiting" };
             for (int i = 0; i < _steps.Length; i++) Mark(_steps[i], states[i]);
+            _steps[0].Text.Text = _steps[0].Label + "  (" + 40034.ToString("N0") + " folders so far)";
             SetBar(63);
             Find<TextBlock>("Now").Text = _steps[2].Label;
             Find<TextBlock>("Elapsed").Text = "Time so far: 3 min 12 sec";

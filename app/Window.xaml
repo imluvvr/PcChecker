@@ -130,7 +130,7 @@
           </StackPanel>
         </Border>
         <Button x:Name="Start" Style="{StaticResource Primary}" Content="I agree - start the check" IsDefault="True"/>
-        <TextBlock Text="It can take a while. You can keep using your computer." Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+        <TextBlock Text="It can take up to an hour on a full computer. You can keep using it meanwhile." Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
       </StackPanel>
     </ScrollViewer>
 

@@ -50,6 +50,8 @@ jobs:
           path: ${{ runner.temp }}/app
 
   scan:
+    # About 45 minutes on a build server, so only when a commit message asks for it.
+    if: contains(github.event.head_commit.message, '[full scan]') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 75
     steps:

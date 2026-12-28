@@ -10,6 +10,23 @@ Written by [@imluvvr on X](https://x.com/imluvvr). BIOS info detections: [@ScaRM
 
 You need 64-bit Windows 10 version 1809 or later, or Windows 11, and an administrator account. Nothing is installed.
 
+### The app
+
+1. Double-click `PcCheck.exe` and answer **Yes** when Windows asks.
+2. Pick the game, or leave it on "Not sure", and press **I agree - start the check**.
+3. When it is done, press **Show my report file** and send that file to whoever asked for the check.
+
+The app is not code-signed, so Windows SmartScreen may say "Windows protected your PC" the first time. Choose
+**More info**, then **Run anyway**. Do that only for a copy from someone you trust.
+
+It is one file that holds the scripts described below and a window around them. To build it, on Windows:
+
+    powershell -ExecutionPolicy Bypass -File .\tools\Build-App.ps1
+
+The result is `dist\PcCheck.exe`. Every push to the `ui` branch also builds it, under Actions in the `PcCheck` artifact.
+
+### Without the app
+
 Open PowerShell and run:
 
     irm https://raw.githubusercontent.com/imluvvr/pcchecker/v2/PcCheck.ps1 | iex
@@ -117,5 +134,7 @@ Linux with PowerShell 7 and Pester 5 or later. Run every file in a process of it
     foreach ($t in Get-ChildItem tests/*.Tests.ps1) { pwsh -NoProfile -Command "Invoke-Pester '$t' -CI" }
     pwsh -NoProfile -File tools/Build-Manifest.ps1 -Check
 
-They cover the parsers, the rules, the report and the launcher's flow. Elevation, access rights and the real Windows sources
-need a try on a Windows PC before a release.
+They cover the parsers, the rules, the report and the launcher's flow; the launcher's whole runs are skipped on Windows.
+The `Windows` workflow also builds the app, lets it drive itself through a check on real Windows (pictures of every screen
+are kept as the `screens` artifact). A commit message with `[full scan]` in it adds a full scan from the command line. The administrator prompt and real gaming
+hardware still need a try on a real PC before a release.
