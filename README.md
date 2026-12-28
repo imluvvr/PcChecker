@@ -34,7 +34,7 @@ report goes to `Documents\PC Scans\pc_check_<date>.html`. Press Ctrl+C to stop a
 | `-OutDir <folder>` | Where the report goes. |
 | `-NoOpen` | Do not open the report. |
 | `-SkipFiles`, `-SkipBrowsers` | Leave out the drives or the browser downloads. The report says so. |
-| `-DeepSignatures` | Also verify the Windows component stores. Slow. |
+| `-SkipDeepSignatures` | Do not verify the Windows component stores. Faster. |
 | `-Ref <name>` | Branch, tag or commit to load from when the other files are not next to the script. |
 
 The exit code is 0 when a report was written, 1 when PcCheck could not start and 2 when the scan failed.

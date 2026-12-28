@@ -17,8 +17,8 @@
     Leave out the search of all drives.
 .PARAMETER SkipBrowsers
     Leave out the browser download history.
-.PARAMETER DeepSignatures
-    Also verify signatures in WinSxS and other Windows component stores. Slow.
+.PARAMETER SkipDeepSignatures
+    Do not verify signatures in WinSxS and other Windows component stores. They are checked by default, and last.
 .PARAMETER Ref
     Branch, tag or commit to load the other files from when they are not next to this script.
 #>
@@ -30,7 +30,9 @@ param(
     [switch]$NoOpen,
     [switch]$SkipFiles,
     [switch]$SkipBrowsers,
-    [switch]$DeepSignatures,
+    [switch]$SkipDeepSignatures,
+    # The deep check is on by default now. Still accepted, so that a command written for 2.0.0 runs.
+    [Parameter(DontShow = $true)][switch]$DeepSignatures,
     [string]$Ref = 'v2',
     [Parameter(DontShow = $true)][int]$Relaunched = 0,
     # For the tests, which run on other systems. Both are ignored on Windows.
@@ -46,7 +48,7 @@ $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $pcCheckExit = try { & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $Version = '2.0.0'
+    $Version = '2.0.1'
     $Games = @('Rainbow Six Siege', 'Counter Strike', 'Call of Duty: Black Ops 6', 'Fortnite', 'FiveM', 'Escape from Tarkov', 'Marvel Rivals', 'Valorant', 'Apex Legends')
     $OnWindows = $env:OS -eq 'Windows_NT'
     $Culture = [Globalization.CultureInfo]::InvariantCulture
@@ -175,7 +177,7 @@ $pcCheckExit = try { & {
             Write-Center "2) $(Format-Switch $Settings.Files) | File System Scan      " DarkGreen
             Write-Center "3) $(Format-Switch $Settings.Deep) | Deep Signature Check  " DarkGreen
             Write-Host ''
-            Write-Center 'Deep signature check also verifies the Windows component stores. It takes much longer.' DarkGray
+            Write-Center 'Deep signature check also verifies the Windows component stores. Turn it off for a faster check.' DarkGray
             Write-Host ''
             Write-Center 'Esc) Back' DarkGreen
             Show-Footer
@@ -765,7 +767,7 @@ $pcCheckExit = try { & {
     }
     if ($OutDir) { try { $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir) } catch { Write-Host "  -OutDir is not a usable folder: $OutDir" -ForegroundColor Red; return 1 } }
     else { $OutDir = Get-DefaultOutDir }
-    $Settings = @{ Unattended = [bool]$Unattended; Game = $known[0]; OutDir = $OutDir; Browsers = -not $SkipBrowsers; Files = -not $SkipFiles; Deep = [bool]$DeepSignatures }
+    $Settings = @{ Unattended = [bool]$Unattended; Game = $known[0]; OutDir = $OutDir; Browsers = -not $SkipBrowsers; Files = -not $SkipFiles; Deep = -not $SkipDeepSignatures }
 
     $protocol = [Net.ServicePointManager]::SecurityProtocol
     $connections = [Net.ServicePointManager]::DefaultConnectionLimit
@@ -781,7 +783,7 @@ $pcCheckExit = try { & {
                 # The folder is passed on because the administrator may be another account with another Documents folder.
                 $options = [ordered]@{
                     Unattended = [bool]$Unattended; Game = $Settings.Game; OutDir = $Settings.OutDir; NoOpen = [bool]$NoOpen; SkipFiles = [bool]$SkipFiles
-                    SkipBrowsers = [bool]$SkipBrowsers; DeepSignatures = [bool]$DeepSignatures; Ref = $Ref; Relaunched = $Relaunched + 1
+                    SkipBrowsers = [bool]$SkipBrowsers; SkipDeepSignatures = [bool]$SkipDeepSignatures; Ref = $Ref; Relaunched = $Relaunched + 1
                 }
                 return (Invoke-Relaunch $why $options)
             }

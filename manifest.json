@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "files": [
     { "path": "src/collectors/Artifacts.ps1", "sha256": "ccedd870cf37aa1be4764f33e17b5e657d33a49c7de73cbc002e355981fb6188" },
     { "path": "src/collectors/Browsers.ps1", "sha256": "737be250827e528b6f95e7ae23ae39c604a9bdbf540d15d69e0949dba8b144cb" },
@@ -11,7 +11,7 @@
     { "path": "src/collectors/Network.ps1", "sha256": "2ebb44ea737cc943e93c49da7a2680b5e740922c00ac8ab1b103e372a5af2d26" },
     { "path": "src/collectors/System.ps1", "sha256": "6be6a75d9e7c88956d0b308e9276564c8ec526289346db6f2da2c7d990536be7" },
     { "path": "src/native/00-Common.cs", "sha256": "207f23d96c75470441d8b448d77a50244ef13e86c517ae9f0988329d6cf8b8ca" },
-    { "path": "src/native/10-FileIndexer.cs", "sha256": "ec07094d51bcc810405b00b41e5a001e788edd1ff3163df3785f0458441d86d8" },
+    { "path": "src/native/10-FileIndexer.cs", "sha256": "3bd2b83d8813bf426c8c5ea50442c0d37f60cc7f835b015a171e4f51425afd57" },
     { "path": "src/native/11-PeInfo.cs", "sha256": "fbf8de1b96471c0c9b4ceca530d27d0ebecd7abc5b3a5dff6c5e328ed6358a43" },
     { "path": "src/native/12-Trust.cs", "sha256": "d201f956e90e0ddd76d704d17b326270a440c6e42130313ca58c96f1a52a46d1" },
     { "path": "src/native/20-Prefetch.cs", "sha256": "01cafb2fa8f6e91161c0aba5f61bd2f1992f80e1eaae1d8946aef4c4096765ef" },

@@ -496,3 +496,36 @@ Describe 'Cancellation' {
         [PcCheck.FileIndexer]::WaitFor([Threading.Thread[]](, [Stuck]::Start(300)), [Threading.CancellationToken]::None, 0, {}) | Should -Be 0
     }
 }
+
+# The indexer itself needs Win32.
+Describe 'Component stores' -Skip:($env:OS -ne 'Windows_NT') {
+    BeforeAll {
+        $script:tree = Join-Path ([IO.Path]::GetTempPath()) ('PcCheck-test-' + [guid]::NewGuid().ToString('N'))
+        foreach ($f in 'Windows\WinSxS\amd64_part\store.dll', 'Windows\System32\own.dll', 'Tools\tool.dll') {
+            $path = Join-Path $tree $f
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
+            [IO.File]::WriteAllBytes($path, (New-Pe))
+        }
+        function Invoke-Index([bool]$Deep) {
+            $ctx = [PcCheck.ScanContext]::new()
+            $ctx.DeepSignatures = $Deep
+            $ctx.Paths.WindowsDir = Join-Path $tree 'Windows'
+            $ctx.Rules['rules.FILE_.json'] = $json
+            [PcCheck.FileIndexer]::Run($ctx, [string[]]@($tree))
+        }
+    }
+    AfterAll { if ($tree -and (Test-Path -LiteralPath $tree)) { Remove-Item -LiteralPath $tree -Recurse -Force } }
+    It 'checks their signatures with the deep check, and everything else either way' {
+        $r = Invoke-Index $true
+        @($r.Files).Count | Should -Be 3 -Because ($r.Errors -join '; ')
+        foreach ($f in $r.Files) { $f.Signature | Should -Be 'Unsigned' -Because $f.Path; $f.Sha256 | Should -Not -BeNullOrEmpty }
+        @($r.Facts).Name | Should -Not -Contain 'Files in Windows component stores'
+    }
+    It 'only lists them without it, and says so' {
+        $r = Invoke-Index $false
+        @($r.Files).Count | Should -Be 3 -Because ($r.Errors -join '; ')
+        ($r.Files | Where-Object Name -EQ 'store.dll').Signature | Should -Be 'NotChecked'
+        @($r.Files | Where-Object Signature -EQ 'Unsigned').Count | Should -Be 2
+        ($r.Facts | Where-Object Name -EQ 'Files in Windows component stores').Value | Should -Be '1'
+    }
+}
