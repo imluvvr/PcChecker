@@ -468,7 +468,7 @@ namespace PcCheck
             if (drop && untrusted && exe) f.Add(new Finding("FILE_UNSIGNED_DROP", null));
             if (r.Hidden && untrusted && !windows) f.Add(new Finding("FILE_HIDDEN", null));
 
-            if (pe != null) JudgeContent(r, pe, trust, data, drop, windows, untrusted);
+            if (pe != null) JudgeContent(r, pe, trust, data, drop, windows, untrusted, windowsDir);
 
             // Credit for a signature is only meaningful against something else that was found.
             if (trust.Trusted && before + f.Count - start > 0)
@@ -480,13 +480,15 @@ namespace PcCheck
             }
         }
 
-        private static void JudgeContent(FileRecord r, PeInfo pe, TrustResult trust, FileRuleData data, bool drop, bool windows, bool untrusted)
+        private static void JudgeContent(FileRecord r, PeInfo pe, TrustResult trust, FileRuleData data, bool drop, bool windows, bool untrusted, string windowsDir)
         {
             List<Finding> f = r.Findings;
             bool nativeExt = r.Ext == ".exe" || r.Ext == ".dll";
             if (!pe.IsPe)
             {
-                if (nativeExt && !trust.Trusted && r.Size > 0) f.Add(new Finding("FILE_NOT_PE", pe.IsMz ? "DOS or 16-bit program" : "no program header"));
+                // Windows keeps thousands of update patches under the real file names in its component stores.
+                bool patch = !pe.IsMz && TrustVerifier.IsServicingStore(r.Path, windowsDir);
+                if (nativeExt && !trust.Trusted && r.Size > 0 && !patch) f.Add(new Finding("FILE_NOT_PE", pe.IsMz ? "DOS or 16-bit program" : "no program header"));
                 return;
             }
             string kind = (pe.IsNet ? ".NET " : "") + (pe.Is64 ? "64-bit " : "32-bit ") + (pe.IsDll ? "library" : "program");
@@ -514,8 +516,11 @@ namespace PcCheck
             foreach (FileRuleData.ScriptRuntime s in data.Runtimes) if (sign == null && (sign = RuntimeSign(pe, s)) != null) runtime = s;
             int at = f.Count;
             List<string> explained = new List<string>();
+            // .NET compiles these from its libraries on each PC, so they carry no signature. The signed originals are judged.
+            bool compiled = Starts(r.Path, windowsDir.TrimEnd('\\') + "\\assembly\\NativeImages_");
             foreach (FileRuleData.ImportRule rule in data.Imports)
             {
+                if (compiled) break;
                 if (rule.Unless != null && (explained.Count > 0 || f.Exists(delegate(Finding x) { return x.RuleId == rule.Unless; }))) continue;
                 List<string> names = new List<string>();
                 foreach (string[] any in rule.Need)
