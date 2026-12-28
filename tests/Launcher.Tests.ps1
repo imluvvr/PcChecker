@@ -87,6 +87,43 @@ Describe 'Relaunch' {
     }
 }
 
+Describe 'The first window' {
+    BeforeAll {
+        $script:windir = $env:windir; $env:windir = '/w'
+        $script:BaseUrl = 'https://e.example/v2'
+        function Test-Administrator { $script:admin }
+        function Close-Console { $script:closed = $true }
+        function Start-Process {
+            param($FilePath, $ArgumentList, [switch]$PassThru, $Verb, [switch]$NoNewWindow)
+            if ($script:declined) { throw 'The operation was canceled by the user.' }
+            $script:started = @{ Verb = $Verb; SameWindow = [bool]$NoNewWindow }
+            [pscustomobject]@{ Handle = 1; ExitCode = 7 } | Add-Member -PassThru ScriptMethod WaitForExit { }
+        }
+        function Start-Relaunch([string]$Reason, [bool]$Admin = $false, [bool]$Unattended = $false, [bool]$Declined = $false) {
+            $script:admin = $Admin; $script:declined = $Declined; $script:closed = $false; $script:started = $null
+            $script:Settings = @{ Unattended = $Unattended }
+            Invoke-Relaunch $Reason ([ordered]@{ Unattended = $Unattended }) 6>$null
+        }
+    }
+    AfterAll { $env:windir = $script:windir }
+    It 'closes once an administrator window has started' {
+        Start-Relaunch 'admin' | Should -Be 0
+        $started.Verb | Should -Be 'RunAs'; $closed | Should -BeTrue
+    }
+    It 'stays when administrator rights are refused' {
+        Start-Relaunch 'admin' -Declined $true | Should -Be 1
+        $closed | Should -BeFalse
+    }
+    It 'stays and passes the exit code on in an unattended run' {
+        Start-Relaunch 'admin' -Unattended $true | Should -Be 7
+        $closed | Should -BeFalse
+    }
+    It 'runs in the same window when no rights have to be asked for' {
+        Start-Relaunch 'host' -Admin $true | Should -Be 7
+        $started.SameWindow | Should -BeTrue; $started.Verb | Should -BeNullOrEmpty; $closed | Should -BeFalse
+    }
+}
+
 Describe 'Console text' {
     It 'removes escape sequences and direction marks' { ConvertTo-ConsoleText "a$([char]27)[31mb$([char]0x202e)c`n" | Should -BeExactly 'a?[31mb?c?' }
     It 'shortens' { ConvertTo-ConsoleText ('x' * 50) 10 | Should -BeExactly 'xxxxxxx...' }

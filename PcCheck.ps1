@@ -276,6 +276,8 @@ $pcCheckExit = try { & {
         }
         if ($File) { return "-NoProfile -ExecutionPolicy Bypass -File $(ConvertTo-NativeArgument $File) $($list -join ' ')" }
         $code = "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri $(ConvertTo-Literal $Url)))) $($list -join ' ')"
+        # The first window closes, so a failed download must stay readable in the new one.
+        if (-not $Options['Unattended']) { $code = "try { $code } catch { Write-Host `$_; `$null = Read-Host 'Press Enter to close' }" }
         "-NoProfile -ExecutionPolicy Bypass -Command $(ConvertTo-NativeArgument $code)"
     }
 
@@ -285,6 +287,9 @@ $pcCheckExit = try { & {
         if (-not $IsAdmin) { return 'admin' }
         if ($Edition -eq 'Core') { return 'host' }
     }
+
+    # Ends the window PcCheck was started from, once another one has taken over. Editors that host PowerShell stay open.
+    function Close-Console { if ($Host.Name -eq 'ConsoleHost') { $Host.SetShouldExit(0) } }
 
     function Invoke-Relaunch([string]$Reason, [Collections.IDictionary]$Options) {
         $folder = 'System32'
@@ -301,14 +306,16 @@ $pcCheckExit = try { & {
         }
         # Elevation goes through a 64-bit service that does not know Sysnative, so a 32-bit host changes first and asks for rights later.
         if ($Reason -eq 'admin') { $start.Verb = 'RunAs' }
-        try { $p = Start-Process @start }
+        elseif (Test-Administrator) { $start.NoNewWindow = $true }      # no rights to ask for, so it can stay in this window
+        try { $p = Start-Process @start; $null = $p.Handle }            # without the handle 5.1 loses the exit code
         catch {
             Write-Host "`n  PcCheck needs administrator rights to read prefetch, event logs and the other user accounts." -ForegroundColor Yellow
             Write-Host "  Windows did not start it: $(ConvertTo-ConsoleText $_.Exception.Message 200)" -ForegroundColor Yellow
             return 1
         }
-        if ($Settings.Unattended) { $p.WaitForExit(); return $p.ExitCode }
+        if ($start.NoNewWindow -or $Settings.Unattended) { $p.WaitForExit(); return $p.ExitCode }
         Write-Host "`n  PcCheck continues in a new window." -ForegroundColor Green
+        Close-Console
         return 0
     }
 
@@ -821,7 +828,12 @@ $pcCheckExit = try { & {
     }
 
     #endregion
-} } finally { $env:PSModulePath = $pcCheckModules }
+} }
+catch { Write-Host "`n  PcCheck stopped: $($_.Exception.Message)" -ForegroundColor Red; 1 }
+finally { $env:PSModulePath = $pcCheckModules }
+
+# A window that PcCheck opened closes by itself, and the one before it is gone, so a failure waits to be read.
+if ($Relaunched -gt 0 -and -not $Unattended -and [int](@($pcCheckExit)[-1]) -ne 0) { $null = Read-Host "`n  Press Enter to close" }
 
 # PowerShell waits for a hung collector before it closes. Do not wait in a process that was started only for this check.
 if ([AppDomain]::CurrentDomain.GetData('PcCheck.Stuck')) {

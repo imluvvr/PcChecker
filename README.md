@@ -18,7 +18,9 @@ Or download the whole repository, right-click `PcCheck.ps1` and choose **Run wit
 
     powershell -ExecutionPolicy Bypass -File .\PcCheck.ps1
 
-PcCheck asks for administrator rights, shows a menu, says what it is going to read and asks before it starts. The
+PcCheck needs administrator rights. Started from a normal window, it asks for them, continues in the administrator
+window that Windows opens and closes the first one. To stay in one window, start PowerShell as administrator.
+It then shows a menu, says what it is going to read and asks before it starts. The
 report goes to `Documents\PC Scans\pc_check_<date>.html`. Press Ctrl+C to stop a scan.
 
 ### Without the menu
