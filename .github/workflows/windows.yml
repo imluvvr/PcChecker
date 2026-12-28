@@ -1,4 +1,5 @@
-# Builds the app on real Windows and tries it: the tests, a scan from the command line, then the app driving itself.
+# Tries everything on real Windows: the app driving itself, the tests, and a full scan from the command line.
+# The launcher's whole-run tests only work off Windows, so the tests also run on Linux.
 name: Windows
 
 on:
@@ -12,7 +13,7 @@ permissions:
 jobs:
   app:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +29,35 @@ jobs:
           name: PcCheck
           path: dist/PcCheck.exe
 
-      - name: Scan from the command line (Windows PowerShell 5.1)
+      - name: The app drives itself
         shell: powershell
-        timeout-minutes: 30
+        timeout-minutes: 15
+        run: |
+          $p = Start-Process .\dist\PcCheck-selftest.exe -ArgumentList '--auto', "`"$env:RUNNER_TEMP\app`"" -PassThru -Wait
+          Get-Content "$env:RUNNER_TEMP\app\selftest.txt"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\app\powershell-output.txt" -ErrorAction SilentlyContinue; throw "The self test ended with code $($p.ExitCode)" }
+
+      - name: What the app's scan found
+        if: always()
+        shell: pwsh
+        run: ./tools/Show-Report.ps1 -Path "$env:RUNNER_TEMP/app/report.html"
+
+      - name: Keep the pictures and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: ${{ runner.temp }}/app
+
+  scan:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Full scan from the command line (Windows PowerShell 5.1)
+        shell: powershell
+        timeout-minutes: 65
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .\PcCheck.ps1 -Unattended -NoOpen -OutDir "$env:RUNNER_TEMP\cli"
           if ($LASTEXITCODE -ne 0) { throw "PcCheck ended with code $LASTEXITCODE" }
@@ -39,31 +66,30 @@ jobs:
         shell: pwsh
         run: ./tools/Show-Report.ps1 -Path "$env:RUNNER_TEMP/cli"
 
-      - name: The app drives itself
-        shell: powershell
-        timeout-minutes: 30
-        run: |
-          $p = Start-Process .\dist\PcCheck-selftest.exe -ArgumentList '--auto', "`"$env:RUNNER_TEMP\app`"" -PassThru -Wait
-          Get-Content "$env:RUNNER_TEMP\app\selftest.txt"
-          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\app\powershell-output.txt" -ErrorAction SilentlyContinue; throw "The self test ended with code $($p.ExitCode)" }
-
-      - name: Keep the pictures and reports
+      - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screens
-          path: |
-            ${{ runner.temp }}/app
-            ${{ runner.temp }}/cli
+          name: full-scan-report
+          path: ${{ runner.temp }}/cli
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Tests
-        if: always()
         shell: pwsh
-        timeout-minutes: 20
         run: |
           $failed = 0
           foreach ($t in Get-ChildItem tests/*.Tests.ps1) {
             pwsh -NoProfile -Command "Invoke-Pester '$($t.FullName)' -CI"
             if ($LASTEXITCODE -ne 0) { $failed++ }
           }
+          ./tools/Build-Manifest.ps1 -Check
           if ($failed) { throw "$failed test file(s) failed" }

@@ -26,6 +26,10 @@ namespace PcCheckApp
         /// <summary>PowerShell has ended and everything it wrote has arrived. Raised on a background thread.</summary>
         public event Action<int> Ended;
 
+#if SELFTEST
+        internal static string TestArguments = "";
+#endif
+
         /// <summary>Everything PowerShell wrote, for "Copy details".</summary>
         public string Log { get { lock (_log) return _log.ToString(); } }
 
@@ -37,6 +41,9 @@ namespace PcCheckApp
             ProcessStartInfo start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"));
             start.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + Path.Combine(_folder, "PcCheck.ps1") +
                               "\" -Unattended -NoOpen -Events -CancelFile \"" + StopFile + "\" -Game \"" + game + "\"";
+#if SELFTEST
+            start.Arguments += TestArguments;
+#endif
             start.UseShellExecute = false;
             start.CreateNoWindow = true;
             start.RedirectStandardOutput = true;

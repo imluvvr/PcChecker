@@ -1,5 +1,6 @@
 // Only in the test build (tools/Build-App.ps1 -SelfTest), never in the app people get. "--auto <folder>" shows every screen
 // with sample data, then runs a real check through the buttons and stops a second one, saving pictures on the way.
+// The check leaves out the file search, which takes most of an hour on a build server; the command line scan covers it.
 #if SELFTEST
 namespace PcCheckApp
 {
@@ -26,11 +27,12 @@ namespace PcCheckApp
                 try
                 {
                     Directory.CreateDirectory(folder);
+                    Scan.TestArguments = " -SkipFiles";
                     await Picture(shell, folder, "1-welcome");
                     await shell.Gallery(name => Picture(shell, folder, name));
 
                     Click(shell, "Start");
-                    await Task.Delay(8000);
+                    await Until(() => !shell.Scanning || shell.Percent > 10, 5 * 60);
                     await Picture(shell, folder, "real-working");
                     await Until(() => !shell.Scanning, 25 * 60);
                     await Picture(shell, folder, "real-result");
@@ -44,7 +46,7 @@ namespace PcCheckApp
 
                     // A second check, stopped through the buttons.
                     shell.StartScan();
-                    await Task.Delay(6000);
+                    await Until(() => !shell.Scanning || shell.Percent > 5, 5 * 60);
                     Click(shell, "Stop");
                     await Picture(shell, folder, "real-stop-question");
                     Click(shell, "ConfirmStop");

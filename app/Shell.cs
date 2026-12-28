@@ -69,6 +69,7 @@ namespace PcCheckApp
         public string Error { get; private set; }
         public int Tier { get; private set; }
         public string Log { get { return _scan == null ? "" : _scan.Log; } }
+        public int Percent { get { return (int)Find<ProgressBar>("Bar").Value; } }
 
         private readonly DispatcherTimer _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private readonly Stopwatch _elapsed = new Stopwatch();
