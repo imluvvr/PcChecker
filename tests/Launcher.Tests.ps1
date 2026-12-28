@@ -154,7 +154,7 @@ Describe 'Whole run' -Skip:($env:OS -eq 'Windows_NT') {
         $r = Invoke-Launcher $d @('-Game', 'fortnite')
         $r.Code | Should -Be 0 -Because $r.Text
         $r.Text | Should -Match 'Nothing about this PC is uploaded'; $r.Text | Should -Match 'DOWNLOAD HISTORY'
-        $r.Data.meta.game | Should -BeExactly 'Fortnite'; $r.Data.meta.version | Should -Be '2.0.0'
+        $r.Data.meta.game | Should -BeExactly 'Fortnite'; $r.Data.meta.version | Should -Be '2.0.1'
         $r.Data.files.rows[0][0] | Should -Be 'zorblax.exe'
         ($r.Data.collectors | Where-Object status -EQ 'ok').Count | Should -Be 7
         Test-Path $r.Data.tables[0].title | Should -BeFalse
@@ -234,7 +234,7 @@ Describe 'Whole run' -Skip:($env:OS -eq 'Windows_NT') {
     It 'refuses a manifest with another version or a foreign path' {
         $d = New-Copy $good; $script:dirs += $d
         $m = [IO.File]::ReadAllText("$d/manifest.json")
-        [IO.File]::WriteAllText("$d/manifest.json", $m.Replace('"version": "2.0.0"', '"version": "1.9.9"')); (Invoke-Launcher $d).Text | Should -Match 'belong to version 1\.9\.9'
+        [IO.File]::WriteAllText("$d/manifest.json", $m.Replace('"version": "2.0.1"', '"version": "1.9.9"')); (Invoke-Launcher $d).Text | Should -Match 'belong to version 1\.9\.9'
         [IO.File]::WriteAllText("$d/manifest.json", $m.Replace('src/rules/trust.json', 'src/rules/../../x.json')); (Invoke-Launcher $d).Text | Should -Match 'does not belong to PcCheck'
     }
     It 'loads from the web through Invoke-Expression style code and checks what it got' {

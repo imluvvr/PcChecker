@@ -614,9 +614,10 @@ namespace PcCheck
             public int Threads;
             public readonly List<Item> Items = new List<Item>();
             public readonly List<Item> Probes = new List<Item>();
+            public readonly List<Item> Stores = new List<Item>();    // deep check only: component store files, checked last
             public WorkQueue[] Queues;
             public int Pending;                  // folders queued or being listed; the volume is done at zero
-            public int Next, NextProbe;
+            public int Next, NextProbe, NextStore;
             public long ProbeStart;
             public string[] Row;                 // this volume's line in the report table
         }
@@ -732,6 +733,14 @@ namespace PcCheck
                     KeepNewest(v.Probes);
                 }
             threads.Clear();
+            // The component stores are huge, only the system can write to them and they mostly repeat other files, so they
+            // go last: whatever the time limit cuts off is then what matters least.
+            if (_ctx.DeepSignatures) foreach (Volume v in volumes) lock (v.Items)
+            {
+                Predicate<Item> store = delegate(Item i) { return !i.Link && TrustVerifier.IsServicingStore(i.Record.Path, _windows); };
+                v.Stores.AddRange(v.Items.FindAll(store));
+                v.Items.RemoveAll(store);
+            }
             if (!Cancelled) foreach (Volume v in volumes)
                 for (int i = 0; i < v.Threads; i++) { Volume vol = v; threads.Add(Start(delegate { CheckWorker(vol); })); }
             stuck = WaitFor(threads, _ctx.Token, StuckMs, delegate { _ctx.Report("Files", "Checking programs", Interlocked.Read(ref _checked), total); });
@@ -745,18 +754,25 @@ namespace PcCheck
                     busy[r] = true;
                     _result.Fail("Not checked, the check did not end after the scan was stopped: " + r.Path);
                 }
-            foreach (Volume v in volumes) lock (v.Items) foreach (Item i in v.Items) _result.Files.Add(i.Record);
+            foreach (Volume v in volumes) lock (v.Items)
+            {
+                foreach (Item i in v.Items) _result.Files.Add(i.Record);
+                foreach (Item i in v.Stores) _result.Files.Add(i.Record);
+            }
             lock (_late) _result.Files.AddRange(_late);
             for (int i = 0; busy.Count > 0 && i < _result.Files.Count; i++) if (busy.ContainsKey(_result.Files[i])) _result.Files[i] = ListedOnly(_result.Files[i]);
             _problems.WriteTo(_result);
             if (Cancelled)
             {
                 _result.Fail("The scan was cancelled. " + Num(_checked) + " of " + Num(total) + " programs were checked.");
+                long left = 0;
+                foreach (Volume v in volumes) left += Math.Max(0, v.Stores.Count - v.NextStore);
+                if (left > 0) _result.Fail(Num(left) + " files in Windows component stores were not reached. They are checked last, after everything else.");
                 foreach (Volume v in volumes) if (v.Row != null) v.Row[4] = "cancelled before the end";
             }
             if (_probesCut != 0) _result.Fail("Programs hidden behind other extensions: only the newest files were opened, to limit the time.");
             if (_servicing > 0)
-                _result.Facts.Add(new SystemFact("OS", "Files in Windows component stores", Num(_servicing), "info", "Listed without checking signature, structure or hash. A deep signature scan includes them."));
+                _result.Facts.Add(new SystemFact("OS", "Files in Windows component stores", Num(_servicing), "info", "Listed without checking signature, structure or hash, because the deep signature check was turned off."));
             _ctx.Report("Files", "Done: " + Num(_result.Files.Count) + " programs", total, total);
         }
 
@@ -1073,6 +1089,16 @@ namespace PcCheck
                     catch (OperationCanceledException) { break; }
                     catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", v.Probes[i].Record.Path); }
                     finally { w.Current = null; }
+                }
+                while (!Cancelled && (i = Interlocked.Increment(ref v.NextStore) - 1) < v.Stores.Count)
+                {
+                    Item item = v.Stores[i];
+                    w.Current = item.Record;
+                    try { Check(v, item, w); }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception ex) { _problems.Add("Files checked only in part (" + ex.GetType().Name + ": " + ex.Message + ")", item.Record.Path); }
+                    finally { w.Current = null; }
+                    Interlocked.Increment(ref _checked);
                 }
                 if (w.Trust.CatalogProblem != null) _problems.Add("Signature catalogs not fully available", w.Trust.CatalogProblem);
             }
